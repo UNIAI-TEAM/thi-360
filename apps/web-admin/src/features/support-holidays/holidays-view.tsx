@@ -1,20 +1,30 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
 import {
   Button,
   Card,
+  cn,
   ConfirmDialog,
   DateField,
   EmptyState,
+  focusRing,
+  formatDate,
+  formatDateTime,
   FormField,
+  getVietnamTodayIso,
   IconButton,
   Input,
+  ListCard,
   notify,
   PageHeader,
+  parseDisplayDateToIso,
   Select,
   Skeleton,
   StatusChip,
+  Table,
+  type TableCards,
 } from "@thi360/ui";
 import {
   CalendarDays,
@@ -26,7 +36,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ForbiddenView } from "@/features/session/forbidden-view";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import {
@@ -37,8 +47,6 @@ import {
   type SupportHolidayCalendar,
   type SupportHolidaysApiDeps,
 } from "./api";
-
-const VIETNAM_TZ = "Asia/Ho_Chi_Minh";
 
 type PendingLeave =
   | { kind: "switch-year"; targetYear: number }
@@ -54,18 +62,8 @@ interface DraftState {
 }
 
 function getCurrentVietnamYear(): number {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: VIETNAM_TZ,
-    year: "numeric",
-  }).formatToParts(new Date());
-  const y = Number(parts.find((p) => p.type === "year")?.value);
-  return Number.isFinite(y) && y >= 1970 ? y : new Date().getFullYear();
-}
-
-function formatDisplayDate(iso: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!match) return iso;
-  return `${match[3]}/${match[2]}/${match[1]}`;
+  const year = Number(getVietnamTodayIso().slice(0, 4));
+  return Number.isFinite(year) && year >= 1970 ? year : new Date().getFullYear();
 }
 
 function formatWeekday(iso: string, locale: string): string {
@@ -75,20 +73,6 @@ function formatWeekday(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale.toLowerCase().startsWith("en") ? "en-US" : "vi-VN", {
     weekday: "long",
     timeZone: "UTC",
-  }).format(date);
-}
-
-function formatUpdatedAt(iso: string, locale: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(locale.toLowerCase().startsWith("en") ? "en-GB" : "vi-VN", {
-    timeZone: VIETNAM_TZ,
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
   }).format(date);
 }
 
@@ -151,12 +135,16 @@ export function SupportHolidaysView({
   const session = useSession();
   const { permissions } = usePermissions();
 
+  const listHeadingId = useId();
   const [selectedYear, setSelectedYear] = useState<number>(
     () => initialYear ?? getCurrentVietnamYear(),
   );
+  const selectedYearRef = useRef(selectedYear);
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [pickerValue, setPickerValue] = useState("");
   const [pickerResetKey, setPickerResetKey] = useState(0);
+  const [pickerValidityError, setPickerValidityError] = useState<string | null>(null);
+  const prevPickerValidityRef = useRef<string | null>(null);
   const [pickerError, setPickerError] = useState<string | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<{ kind: "conflict" | "error"; message: string } | null>(
@@ -164,6 +152,11 @@ export function SupportHolidaysView({
   );
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
   const sourceInputRef = useRef<HTMLInputElement>(null);
+  const pickerInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    selectedYearRef.current = selectedYear;
+  }, [selectedYear]);
 
   const isPlatformAdmin = session.status === "ready" && session.session.realm === "MASTER";
   const canManage =
@@ -215,6 +208,8 @@ export function SupportHolidaysView({
     setDraft(null);
     setPickerValue("");
     setPickerResetKey((k) => k + 1);
+    prevPickerValidityRef.current = null;
+    setPickerValidityError(null);
     setPickerError(null);
     setSourceError(null);
     setSaveError(null);
@@ -227,21 +222,23 @@ export function SupportHolidaysView({
         holidays: payload.holidays,
         version: payload.version,
       }),
-    onSuccess: (saved) => {
+    onSuccess: (saved, variables) => {
       queryClient.setQueryData(SUPPORT_HOLIDAYS_QUERY_KEYS.year(saved.year), saved);
       void queryClient.invalidateQueries({ queryKey: SUPPORT_HOLIDAYS_QUERY_KEYS.overview() });
+      notify.success(t("toast.saved", { year: saved.year }));
+      if (variables.year !== selectedYearRef.current) return;
       setDraft(null);
       setSaveError(null);
       setSourceError(null);
       setPickerError(null);
-      notify.success(t("toast.saved", { year: saved.year }));
     },
-    onError: (err) => {
+    onError: (err, variables) => {
+      if (variables.year !== selectedYearRef.current) return;
       if (err instanceof SupportHolidaysApiError) {
         if (err.httpStatus === 409 && err.code === "VERSION_CONFLICT") {
           setSaveError({
             kind: "conflict",
-            message: t("errors.versionConflict", { year: selectedYear }),
+            message: t("errors.versionConflict", { year: variables.year }),
           });
           return;
         }
@@ -263,7 +260,7 @@ export function SupportHolidaysView({
           if (holField) {
             setPickerError(
               holField.code === "OUT_OF_YEAR"
-                ? t("picker.outOfYear", { year: selectedYear })
+                ? t("picker.outOfYear", { year: variables.year })
                 : t("errors.validation"),
             );
           }
@@ -341,11 +338,12 @@ export function SupportHolidaysView({
   }, [currentYear, nextYear, selectedYear]);
 
   const requestYearChange = (targetYear: number) => {
-    if (targetYear === selectedYear) return;
+    if (saveMutation.isPending || targetYear === selectedYear) return;
     if (isDirty) {
       setPendingLeave({ kind: "switch-year", targetYear });
       return;
     }
+    selectedYearRef.current = targetYear;
     setSelectedYear(targetYear);
     resetLocalStateForYear();
   };
@@ -355,6 +353,7 @@ export function SupportHolidaysView({
     const action = pendingLeave;
     setPendingLeave(null);
     if (action.kind === "switch-year") {
+      selectedYearRef.current = action.targetYear;
       setSelectedYear(action.targetYear);
       resetLocalStateForYear();
     } else if (action.kind === "reload") {
@@ -367,9 +366,56 @@ export function SupportHolidaysView({
     }
   };
 
+  const handlePickerValidityChange = useCallback((error: string | null) => {
+    if (prevPickerValidityRef.current !== null && error === null) {
+      setPickerError(null);
+    }
+    prevPickerValidityRef.current = error;
+    setPickerValidityError(error);
+  }, []);
+
+  const resolvePickerValidationError = useCallback(
+    (validityError: string | null): string | null => {
+      const rawText = pickerInputRef.current?.value.trim() ?? "";
+      if (rawText) {
+        const parsed = parseDisplayDateToIso(rawText);
+        if (!parsed) {
+          return validityError ?? t("picker.required");
+        }
+        if (Number(parsed.slice(0, 4)) !== selectedYear) {
+          return t("picker.outOfYear", { year: selectedYear });
+        }
+      }
+      return validityError;
+    },
+    [selectedYear, t],
+  );
+
+  const handlePickerBlur = () => {
+    if (pickerValidityError !== null) {
+      setPickerError(resolvePickerValidationError(pickerValidityError));
+    }
+  };
+
   const handleAddHoliday = () => {
     if (!canManage) return;
-    const iso = pickerValue.trim();
+    const rawText = pickerInputRef.current?.value.trim() ?? "";
+    if (rawText) {
+      const parsed = parseDisplayDateToIso(rawText);
+      if (!parsed) {
+        setPickerError(pickerValidityError ?? t("picker.required"));
+        return;
+      }
+      if (Number(parsed.slice(0, 4)) !== selectedYear) {
+        setPickerError(t("picker.outOfYear", { year: selectedYear }));
+        return;
+      }
+    }
+    if (pickerValidityError !== null) {
+      setPickerError(resolvePickerValidationError(pickerValidityError));
+      return;
+    }
+    const iso = rawText ? (parseDisplayDateToIso(rawText) ?? "") : pickerValue.trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
       setPickerError(t("picker.required"));
       return;
@@ -380,9 +426,11 @@ export function SupportHolidaysView({
       return;
     }
     if (effectiveHolidays.includes(iso)) {
-      setPickerError(t("picker.duplicate", { date: formatDisplayDate(iso) }));
+      setPickerError(t("picker.duplicate", { date: formatDate(iso, { fallback: iso }) }));
       return;
     }
+    prevPickerValidityRef.current = null;
+    setPickerValidityError(null);
     setPickerError(null);
     setSaveError((prev) => (prev?.kind === "conflict" ? prev : null));
     updateDraft(effectiveSource, [...effectiveHolidays, iso]);
@@ -390,14 +438,95 @@ export function SupportHolidaysView({
     setPickerResetKey((k) => k + 1);
   };
 
-  const handleRemoveHoliday = (iso: string) => {
-    if (!canManage) return;
-    setPickerError(null);
-    updateDraft(
-      effectiveSource,
-      effectiveHolidays.filter((item) => item !== iso),
-    );
-  };
+  const handleRemoveHoliday = useCallback(
+    (iso: string) => {
+      if (!canManage) return;
+      setPickerError(null);
+      updateDraft(
+        effectiveSource,
+        effectiveHolidays.filter((item) => item !== iso),
+      );
+    },
+    [canManage, effectiveHolidays, effectiveSource, updateDraft],
+  );
+
+  const holidayColumns = useMemo<ColumnDef<string>[]>(
+    () => [
+      {
+        id: "date",
+        header: t("list.tableDate"),
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-medium text-text tabular-nums">
+            {formatDate(row.original, { fallback: row.original })}
+          </span>
+        ),
+      },
+      {
+        id: "weekday",
+        header: t("list.tableWeekday"),
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="text-text-secondary">{formatWeekday(row.original, locale)}</span>
+        ),
+      },
+      ...(canManage
+        ? [
+            {
+              id: "action",
+              header: () => <span className="block text-right">{t("list.tableAction")}</span>,
+              enableSorting: false,
+              cell: ({ row }) => {
+                const iso = row.original;
+                const displayDate = formatDate(iso, { fallback: iso });
+                return (
+                  <div className="flex justify-end">
+                    <IconButton
+                      type="button"
+                      size="md"
+                      tone="danger"
+                      aria-label={t("list.removeButton", { date: displayDate })}
+                      icon={<Trash2 />}
+                      disabled={saveMutation.isPending}
+                      onClick={() => handleRemoveHoliday(iso)}
+                    />
+                  </div>
+                );
+              },
+            } satisfies ColumnDef<string>,
+          ]
+        : []),
+    ],
+    [canManage, handleRemoveHoliday, locale, saveMutation.isPending, t],
+  );
+
+  const holidayCards = useMemo<TableCards<string>>(
+    () => ({
+      render: (iso) => {
+        const displayDate = formatDate(iso, { fallback: iso });
+        return (
+          <ListCard
+            title={<span className="tabular-nums">{displayDate}</span>}
+            caption={formatWeekday(iso, locale)}
+            actions={
+              canManage ? (
+                <IconButton
+                  type="button"
+                  size="md"
+                  tone="danger"
+                  aria-label={t("list.removeButton", { date: displayDate })}
+                  icon={<Trash2 />}
+                  disabled={saveMutation.isPending}
+                  onClick={() => handleRemoveHoliday(iso)}
+                />
+              ) : undefined
+            }
+          />
+        );
+      },
+    }),
+    [canManage, handleRemoveHoliday, locale, saveMutation.isPending, t],
+  );
 
   const handleSave = () => {
     if (!canManage || !serverData) return;
@@ -516,13 +645,19 @@ export function SupportHolidaysView({
               <Button
                 variant="secondary"
                 size="sm"
+                disabled={saveMutation.isPending}
                 onClick={() => requestYearChange(currentYear)}
               >
                 {t("warning.openYear", { year: currentYear })}
               </Button>
             ) : null}
             {missingNext && selectedYear !== nextYear ? (
-              <Button variant="secondary" size="sm" onClick={() => requestYearChange(nextYear)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={saveMutation.isPending}
+                onClick={() => requestYearChange(nextYear)}
+              >
                 {t("warning.openYear", { year: nextYear })}
               </Button>
             ) : null}
@@ -547,6 +682,7 @@ export function SupportHolidaysView({
                   value={String(selectedYear)}
                   options={yearOptions}
                   searchable={false}
+                  disabled={saveMutation.isPending}
                   onValueChange={(value) => {
                     const next = Number(value);
                     if (Number.isFinite(next)) requestYearChange(next);
@@ -559,6 +695,10 @@ export function SupportHolidaysView({
               {quickYears.map((y) => {
                 const active = y === selectedYear;
                 const isConfigured = configuredYearsSet.has(y);
+                const showMissingDot =
+                  overviewQuery.data !== undefined &&
+                  !isConfigured &&
+                  (y === currentYear || y === nextYear);
                 return (
                   <Button
                     key={y}
@@ -566,14 +706,18 @@ export function SupportHolidaysView({
                     size="sm"
                     variant={active ? "primary" : "secondary"}
                     aria-pressed={active}
+                    disabled={saveMutation.isPending}
                     onClick={() => requestYearChange(y)}
                     className="tabular-nums"
                   >
                     <span>{y}</span>
-                    {!isConfigured && (y === currentYear || y === nextYear) ? (
+                    {showMissingDot ? (
                       <span
                         aria-hidden
-                        className="inline-block size-1.5 rounded-full bg-warning"
+                        className={cn(
+                          "inline-block size-2 rounded-full bg-warning",
+                          active && "ring-2 ring-on-primary",
+                        )}
                       />
                     ) : null}
                   </Button>
@@ -690,6 +834,7 @@ export function SupportHolidaysView({
                   {(field) => (
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                       <DateField
+                        ref={pickerInputRef}
                         id={field.id}
                         aria-describedby={field["aria-describedby"]}
                         aria-invalid={field["aria-invalid"]}
@@ -699,6 +844,9 @@ export function SupportHolidaysView({
                         placeholder={t("picker.placeholder")}
                         disabled={saveMutation.isPending}
                         resetKey={pickerResetKey}
+                        hideInlineError
+                        onValidityChange={handlePickerValidityChange}
+                        onBlur={handlePickerBlur}
                         className="min-w-0 flex-1"
                         onChange={(iso) => {
                           setPickerValue(iso);
@@ -724,7 +872,7 @@ export function SupportHolidaysView({
 
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-              <h2 className="text-title font-semibold text-text">
+              <h2 id={listHeadingId} className="text-title font-semibold text-text">
                 {t("list.heading", { year: selectedYear })}
               </h2>
               <span className="text-caption font-medium text-text-muted tabular-nums">
@@ -732,67 +880,27 @@ export function SupportHolidaysView({
               </span>
             </div>
 
-            {effectiveHolidays.length === 0 ? (
-              <EmptyState
-                icon={<CalendarDays />}
-                title={t("list.emptyTitle")}
-                description={
-                  canManage
-                    ? t("list.emptyDescription", { year: selectedYear })
-                    : t("list.emptyReadOnlyDescription", { year: selectedYear })
+            <div className="overflow-hidden rounded-xl border border-border">
+              <Table
+                aria-label={t("list.heading", { year: selectedYear })}
+                aria-labelledby={listHeadingId}
+                columns={holidayColumns}
+                data={effectiveHolidays}
+                getRowId={(iso) => iso}
+                cards={holidayCards}
+                empty={
+                  <EmptyState
+                    icon={<CalendarDays />}
+                    title={t("list.emptyTitle")}
+                    description={
+                      canManage
+                        ? t("list.emptyDescription", { year: selectedYear })
+                        : t("list.emptyReadOnlyDescription", { year: selectedYear })
+                    }
+                  />
                 }
               />
-            ) : (
-              <div className="overflow-x-auto rounded-xl border border-border">
-                <table className="w-full border-collapse text-left text-body">
-                  <thead>
-                    <tr className="border-b border-border bg-subtle text-caption font-semibold text-text-muted">
-                      <th scope="col" className="px-4 py-2.5">
-                        {t("list.tableDate")}
-                      </th>
-                      <th scope="col" className="px-4 py-2.5">
-                        {t("list.tableWeekday")}
-                      </th>
-                      {canManage ? (
-                        <th scope="col" className="px-4 py-2.5 text-right">
-                          {t("list.tableAction")}
-                        </th>
-                      ) : null}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {effectiveHolidays.map((iso) => {
-                      const displayDate = formatDisplayDate(iso);
-                      const weekday = formatWeekday(iso, locale);
-                      return (
-                        <tr
-                          key={iso}
-                          className="border-b border-border last:border-b-0 hover:bg-subtle/60"
-                        >
-                          <td className="px-4 py-2.5 font-medium text-text tabular-nums">
-                            {displayDate}
-                          </td>
-                          <td className="px-4 py-2.5 text-text-secondary">{weekday}</td>
-                          {canManage ? (
-                            <td className="px-4 py-1.5 text-right">
-                              <IconButton
-                                type="button"
-                                size="md"
-                                tone="danger"
-                                aria-label={t("list.removeButton", { date: displayDate })}
-                                icon={<Trash2 />}
-                                disabled={saveMutation.isPending}
-                                onClick={() => handleRemoveHoliday(iso)}
-                              />
-                            </td>
-                          ) : null}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            </div>
           </div>
 
           {serverData.configured ? (
@@ -802,7 +910,11 @@ export function SupportHolidaysView({
                 <>
                   <span aria-hidden>·</span>
                   <span>
-                    {t("meta.updatedAt", { time: formatUpdatedAt(serverData.updatedAt, locale) })}
+                    {t("meta.updatedAt", {
+                      time: formatDateTime(serverData.updatedAt, {
+                        fallback: serverData.updatedAt,
+                      }),
+                    })}
                     {serverData.updatedByName
                       ? ` ${t("meta.updatedBy", { actor: serverData.updatedByName })}`
                       : ""}
@@ -845,22 +957,33 @@ export function SupportHolidaysView({
         <Card padding="md" className="flex flex-col gap-3">
           <h2 className="text-title font-semibold text-text">{t("configuredYears.heading")}</h2>
           <div className="flex flex-wrap gap-2">
-            {overviewQuery.data.years.map((item) => (
-              <button
-                key={item.year}
-                type="button"
-                onClick={() => requestYearChange(item.year)}
-                className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-caption transition-colors hover:bg-subtle"
-              >
-                <span className="font-semibold text-text tabular-nums">{item.year}</span>
-                <span className="text-text-muted">·</span>
-                <span className="text-text-secondary tabular-nums">
-                  {t("configuredYears.daysCount", { count: item.holidayCount })}
-                </span>
-                <span className="text-text-muted">·</span>
-                <span className="max-w-44 truncate text-text-muted">{item.source}</span>
-              </button>
-            ))}
+            {overviewQuery.data.years.map((item) => {
+              const active = item.year === selectedYear;
+              return (
+                <button
+                  key={item.year}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={saveMutation.isPending}
+                  onClick={() => requestYearChange(item.year)}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-caption transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                    active
+                      ? "border-primary-fill bg-primary-50"
+                      : "border-border bg-surface hover:bg-subtle",
+                    focusRing,
+                  )}
+                >
+                  <span className="font-semibold text-text tabular-nums">{item.year}</span>
+                  <span className="text-text-muted">·</span>
+                  <span className="text-text-secondary tabular-nums">
+                    {t("configuredYears.daysCount", { count: item.holidayCount })}
+                  </span>
+                  <span className="text-text-muted">·</span>
+                  <span className="max-w-44 truncate text-text-muted">{item.source}</span>
+                </button>
+              );
+            })}
           </div>
         </Card>
       ) : null}

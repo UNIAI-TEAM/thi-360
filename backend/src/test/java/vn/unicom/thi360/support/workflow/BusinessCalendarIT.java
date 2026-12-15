@@ -11,16 +11,19 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
-import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
@@ -59,6 +62,7 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
     @Autowired private DataSource dataSource;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
+    @Autowired private BusinessCalendarReader calendarReader;
     @Autowired private BusinessDeadlines deadlines;
     @Autowired private RefundCorrespondence refundCorrespondence;
     @Autowired private SupportGroupDirectory supportGroups;
@@ -130,7 +134,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.source").value("TB-SYNTH-2022/01"))
                 .andExpect(jsonPath("$.holidays[0]").value("2022-06-14"));
 
-        // Mon 2022-06-13 10:00 VN + 3 working days, skipping synthetic holiday Tue 2022-06-14 -> Fri 2022-06-17 17:30 VN
         var origin = new Milestone(UUID.randomUUID(), Instant.parse("2022-06-13T03:00:00Z"));
         var result = deadlines.calculate(Rule.VALID_EMAIL_3D_V1, origin);
         assertThat(result).isInstanceOf(Known.class);
@@ -139,7 +142,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
         assertThat(known.calendars()).containsEntry(
                 configuredYear, new CalendarRef("v1", "TB-SYNTH-2022/01"));
 
-        // Updating holidays takes effect immediately on the next calculation without restart.
         mockMvc.perform(put(BASE + "/" + configuredYear)
                         .with(asUser("SUPPORT.MANAGE"))
                         .header("Origin", adminOrigin)
@@ -152,7 +154,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.version").value(2));
 
         var updated = (Known) deadlines.calculate(Rule.VALID_EMAIL_3D_V1, origin);
-        // Skipping Tue 06-14 and Wed 06-15 -> Thu 16 (1), Fri 17 (2), Mon 20 (3) 17:30 VN
         assertThat(updated.dueAt()).isEqualTo(Instant.parse("2022-06-20T10:30:00Z"));
         assertThat(updated.calendars()).containsEntry(
                 configuredYear, new CalendarRef("v2", "TB-SYNTH-2022/02"));
@@ -163,7 +164,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
         int year = 2024;
         createdYears.add(year);
 
-        // Blank source rejected
         mockMvc.perform(put(BASE + "/" + year)
                         .with(asUser("SUPPORT.MANAGE"))
                         .header("Origin", adminOrigin)
@@ -175,7 +175,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("source"));
 
-        // Out-of-year holiday rejected
         mockMvc.perform(put(BASE + "/" + year)
                         .with(asUser("SUPPORT.MANAGE"))
                         .header("Origin", adminOrigin)
@@ -187,7 +186,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("holidays"));
 
-        // Duplicate holiday rejected
         mockMvc.perform(put(BASE + "/" + year)
                         .with(asUser("SUPPORT.MANAGE"))
                         .header("Origin", adminOrigin)
@@ -199,7 +197,17 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("holidays"));
 
-        // First editor saves successfully (version 0 -> 1)
+        mockMvc.perform(put(BASE + "/" + year)
+                        .with(asUser("SUPPORT.MANAGE"))
+                        .header("Origin", adminOrigin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "source", "TB-SYNTH-2024/WRONG-VERSION",
+                                "holidays", List.of("2024-08-14"),
+                                "version", 1))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+
         mockMvc.perform(put(BASE + "/" + year)
                         .with(asUser("SUPPORT.MANAGE"))
                         .header("Origin", adminOrigin)
@@ -211,7 +219,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1));
 
-        // Second editor with stale version 0 receives 409 VERSION_CONFLICT and stored data is intact
         mockMvc.perform(put(BASE + "/" + year)
                         .with(asUser("SUPPORT.MANAGE"))
                         .header("Origin", adminOrigin)
@@ -235,7 +242,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
         int year = 2025;
         createdYears.add(year);
 
-        // User without SUPPORT.VIEW or SUPPORT.MANAGE is denied on GET and PUT
         mockMvc.perform(get(BASE).with(asUser("ORDER.VIEW")))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get(BASE + "/" + year).with(asUser("ORDER.VIEW")))
@@ -250,9 +256,14 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                                 "version", 0))))
                 .andExpect(status().isForbidden());
 
-        // User with SUPPORT.VIEW only can GET but gets 403 on PUT
+        int currentVnYear = Year.now(SupportSlaCalendar.ZONE).getValue();
         mockMvc.perform(get(BASE).with(asUser("SUPPORT.VIEW")))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentYear").value(currentVnYear))
+                .andExpect(jsonPath("$.nextYear").value(currentVnYear + 1))
+                .andExpect(jsonPath("$.currentYearConfigured").isBoolean())
+                .andExpect(jsonPath("$.nextYearConfigured").isBoolean())
+                .andExpect(jsonPath("$.years").isArray());
         mockMvc.perform(get(BASE + "/" + year).with(asUser("SUPPORT.VIEW")))
                 .andExpect(status().isOk());
         mockMvc.perform(put(BASE + "/" + year)
@@ -265,7 +276,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                                 "version", 0))))
                 .andExpect(status().isForbidden());
 
-        // Platform admin passes all gates and saves successfully
         mockMvc.perform(put(BASE + "/" + year)
                         .with(asPlatformAdmin())
                         .header("Origin", adminOrigin)
@@ -283,6 +293,27 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.configured").value(true))
                 .andExpect(jsonPath("$.source").value("TB-PLATFORM-2025"))
                 .andExpect(jsonPath("$.holidays[0]").value("2025-11-12"));
+
+        byte[] overviewBytes = mockMvc.perform(get(BASE).with(asUser("SUPPORT.VIEW")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentYear").value(currentVnYear))
+                .andExpect(jsonPath("$.nextYear").value(currentVnYear + 1))
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray();
+        JsonNode overview = mapper.readTree(overviewBytes);
+        JsonNode savedSummary = null;
+        for (JsonNode item : overview.required("years")) {
+            if (item.required("year").asInt() == year) {
+                savedSummary = item;
+                break;
+            }
+        }
+        assertThat(savedSummary).isNotNull();
+        assertThat(savedSummary.required("source").asText()).isEqualTo("TB-PLATFORM-2025");
+        assertThat(savedSummary.required("holidayCount").asInt()).isEqualTo(1);
+        assertThat(savedSummary.required("version").asInt()).isEqualTo(1);
+        assertThat(savedSummary.required("updatedAt").asText()).isNotBlank();
     }
 
     @Test
@@ -353,7 +384,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
         int year = 2022;
         createdYears.add(year);
 
-        // Save 2022 with no holidays
         mockMvc.perform(put(BASE + "/" + year)
                         .with(asUser("SUPPORT.MANAGE"))
                         .header("Origin", adminOrigin)
@@ -365,7 +395,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1));
 
-        // Freeze a refund correspondence deadline for Mon 2022-06-13 10:00 VN -> Thu 2022-06-16 17:30 VN
         UUID ticketId = insertStubTicket();
         UUID changeId = insertWorkflowChange(ticketId);
         Instant effectiveAt = Instant.parse("2022-06-13T03:00:00Z");
@@ -392,7 +421,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
         assertThat(frozenBefore).isNotNull();
         assertThat(frozenBefore.toInstant()).isEqualTo(Instant.parse("2022-06-16T10:30:00Z"));
 
-        // Update 2022 to add synthetic holiday Tue 2022-06-14
         mockMvc.perform(put(BASE + "/" + year)
                         .with(asUser("SUPPORT.MANAGE"))
                         .header("Origin", adminOrigin)
@@ -404,7 +432,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(2));
 
-        // Previously stored deadline remains unchanged
         Timestamp frozenAfter = jdbc.queryForObject(
                 "SELECT due_at FROM support.refund_clock_evidence WHERE change_id = ?",
                 Timestamp.class,
@@ -412,7 +439,6 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
         assertThat(frozenAfter).isNotNull();
         assertThat(frozenAfter.toInstant()).isEqualTo(Instant.parse("2022-06-16T10:30:00Z"));
 
-        // New calculation uses updated calendar (Fri 2022-06-17 17:30 VN)
         var newResult = (Known) deadlines.calculate(
                 Rule.VALID_EMAIL_3D_V1, new Milestone(UUID.randomUUID(), effectiveAt));
         assertThat(newResult.dueAt()).isEqualTo(Instant.parse("2022-06-17T10:30:00Z"));
@@ -439,21 +465,114 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                 "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, ?, ?)",
                 Ids.newId(),
                 year,
-                Date.valueOf(LocalDate.of(year, 7, 11)));
+                LocalDate.of(year, 7, 11));
 
         assertThatThrownBy(() -> jdbc.update(
                         "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, ?, ?)",
                         Ids.newId(),
                         year,
-                        Date.valueOf(LocalDate.of(year, 7, 11))))
+                        LocalDate.of(year, 7, 11)))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThatThrownBy(() -> jdbc.update(
                         "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, ?, ?)",
                         Ids.newId(),
                         year,
-                        Date.valueOf(LocalDate.of(year + 1, 7, 11))))
+                        LocalDate.of(year + 1, 7, 11)))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void singleQueryReadHandlesEmptyAndMultipleSortedHolidaysAndConcurrentFirstCreateReturns409() throws Exception {
+        int emptyYear = 2030;
+        int multiYear = 2032;
+        int raceYear = 2033;
+        createdYears.addAll(List.of(emptyYear, multiYear, raceYear));
+
+        mockMvc.perform(put(BASE + "/" + emptyYear)
+                        .with(asUser("SUPPORT.MANAGE"))
+                        .header("Origin", adminOrigin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "source", "TB-SYNTH-2030/EMPTY",
+                                "holidays", List.of(),
+                                "version", 0))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.holidays").isEmpty());
+
+        mockMvc.perform(get(BASE + "/" + emptyYear).with(asUser("SUPPORT.VIEW")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.configured").value(true))
+                .andExpect(jsonPath("$.holidays").isEmpty());
+        assertThat(calendarReader.findYear(emptyYear))
+                .isPresent()
+                .get()
+                .satisfies(cal -> {
+                    assertThat(cal.source()).isEqualTo("TB-SYNTH-2030/EMPTY");
+                    assertThat(cal.holidays()).isEmpty();
+                });
+
+        mockMvc.perform(put(BASE + "/" + multiYear)
+                        .with(asUser("SUPPORT.MANAGE"))
+                        .header("Origin", adminOrigin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "source", "TB-SYNTH-2032/MULTI",
+                                "holidays", List.of("2032-11-18", "2032-03-10", "2032-07-22"),
+                                "version", 0))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.holidays[0]").value("2032-03-10"))
+                .andExpect(jsonPath("$.holidays[1]").value("2032-07-22"))
+                .andExpect(jsonPath("$.holidays[2]").value("2032-11-18"));
+
+        mockMvc.perform(get(BASE + "/" + multiYear).with(asUser("SUPPORT.VIEW")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.holidays[0]").value("2032-03-10"))
+                .andExpect(jsonPath("$.holidays[1]").value("2032-07-22"))
+                .andExpect(jsonPath("$.holidays[2]").value("2032-11-18"));
+        assertThat(calendarReader.findYear(multiYear))
+                .isPresent()
+                .get()
+                .satisfies(cal -> assertThat(cal.holidays()).containsExactlyInAnyOrder(
+                        LocalDate.of(2032, 3, 10),
+                        LocalDate.of(2032, 7, 22),
+                        LocalDate.of(2032, 11, 18)));
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch go = new CountDownLatch(1);
+        byte[] bodyA = mapper.writeValueAsBytes(Map.of(
+                "source", "TB-SYNTH-2033/A", "holidays", List.of("2033-06-15"), "version", 0));
+        byte[] bodyB = mapper.writeValueAsBytes(Map.of(
+                "source", "TB-SYNTH-2033/B", "holidays", List.of("2033-06-16"), "version", 0));
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Future<Integer> first = pool.submit(() -> {
+                ready.countDown();
+                go.await();
+                return mockMvc.perform(put(BASE + "/" + raceYear)
+                                .with(asUser("SUPPORT.MANAGE"))
+                                .header("Origin", adminOrigin)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bodyA))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus();
+            });
+            Future<Integer> second = pool.submit(() -> {
+                ready.countDown();
+                go.await();
+                return mockMvc.perform(put(BASE + "/" + raceYear)
+                                .with(asUser("SUPPORT.MANAGE"))
+                                .header("Origin", adminOrigin)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bodyB))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus();
+            });
+            ready.await();
+            go.countDown();
+            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(200, 409);
+        }
     }
 
     @Test

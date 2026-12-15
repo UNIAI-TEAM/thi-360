@@ -12785,7 +12785,6 @@
     },
     "configuredYears": {
       "heading": "Configured years",
-      "empty": "No years configured yet.",
       "daysCount": "{count, plural, one {# day} other {# days}}"
     },
     "errors": {

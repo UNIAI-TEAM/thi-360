@@ -16,6 +16,3 @@ CREATE TABLE support.business_calendar_holiday (
     CONSTRAINT uq_business_calendar_holiday UNIQUE (calendar_year, holiday_date),
     CONSTRAINT ck_business_calendar_holiday_year CHECK (EXTRACT(YEAR FROM holiday_date)::integer = calendar_year)
 );
-
-CREATE INDEX idx_business_calendar_holiday_year_date
-    ON support.business_calendar_holiday (calendar_year, holiday_date);

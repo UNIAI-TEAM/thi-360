@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import Link from "next/link";
 import { describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/features/session/session-provider";
 import type { Session } from "@/features/session/types";
@@ -116,6 +117,14 @@ function configuredYear2026(): SupportHolidayCalendar {
     updatedAt: "2026-06-10T02:00:00Z",
     updatedByName: "holiday_manager",
   };
+}
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
 }
 
 function makeDeps(overrides: Partial<SupportHolidaysApiDeps> = {}): SupportHolidaysApiDeps {
@@ -263,12 +272,10 @@ describe("Màn quản trị Ngày nghỉ lễ (red: UNI-3372)", () => {
     await user.click(screen.getByRole("button", { name: "Thêm ngày" }));
     expect(await screen.findByText("15/06/2026")).toBeInTheDocument();
 
-    // Duplicate date is rejected cleanly
     await user.type(dateInput, "15/06/2026");
     await user.click(screen.getByRole("button", { name: "Thêm ngày" }));
     expect(await screen.findByText("Ngày 15/06/2026 đã có trong danh sách.")).toBeInTheDocument();
 
-    // Add second date and remove first
     await user.clear(dateInput);
     await user.type(dateInput, "18/06/2026");
     await user.click(screen.getByRole("button", { name: "Thêm ngày" }));
@@ -365,18 +372,13 @@ describe("Màn quản trị Ngày nghỉ lễ (red: UNI-3372)", () => {
 
   it("red(R1-3): khóa chuyển năm khi đang lưu để không làm rò lỗi hay xoá nháp năm khác", async () => {
     const user = userEvent.setup();
-    let resolveSave: ((value: SupportHolidayCalendar) => void) | null = null;
+    const pendingSave = createDeferred<SupportHolidayCalendar>();
     const deps = makeDeps({
       getOverview: vi.fn(async () => CONFIGURED_OVERVIEW),
       getYear: vi.fn(async (year: number) =>
         year === 2026 ? configuredYear2026() : unconfiguredYear(year),
       ),
-      saveYear: vi.fn(
-        () =>
-          new Promise<SupportHolidayCalendar>((resolve) => {
-            resolveSave = resolve;
-          }),
-      ),
+      saveYear: vi.fn(() => pendingSave.promise),
     });
 
     renderWithProviders(
@@ -397,13 +399,130 @@ describe("Màn quản trị Ngày nghỉ lễ (red: UNI-3372)", () => {
     expect(screen.getByRole("combobox", { name: "Năm áp dụng" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /2027.*TB-SYNTH-2027\/01/ })).toBeDisabled();
 
-    resolveSave?.({
+    pendingSave.resolve({
       ...configuredYear2026(),
       source: "TB-SYNTH-2026/PENDING",
       version: 2,
     });
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "2027" })).toBeEnabled();
+    });
+  });
+
+  it("bấm liên kết rời trang khi chưa lưu mở ConfirmDialog và điều hướng khi xác nhận", async () => {
+    routerPush.mockClear();
+    const user = userEvent.setup();
+    const deps = makeDeps({
+      getOverview: vi.fn(async () => CONFIGURED_OVERVIEW),
+      getYear: vi.fn(async () => configuredYear2026()),
+    });
+
+    renderWithProviders(
+      <SessionProvider loadSession={async () => MANAGE_SESSION}>
+        <div>
+          <Link href="/support">Về hàng chờ</Link>
+          <SupportHolidaysView deps={deps} initialYear={2026} />
+        </div>
+      </SessionProvider>,
+    );
+
+    const sourceInput = await screen.findByLabelText(/Số văn bản/);
+    await user.clear(sourceInput);
+    await user.type(sourceInput, "TB-SYNTH-2026/LEAVE");
+
+    await user.click(screen.getByRole("link", { name: "Về hàng chờ" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Rời khỏi trang?" })).toBeInTheDocument();
+    expect(routerPush).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Rời khỏi trang" }));
+    await waitFor(() => {
+      expect(routerPush).toHaveBeenCalledWith("/support");
+    });
+  });
+
+  it("sau lỗi 409 bấm Tải lại bản mới nhất mở ConfirmDialog và nạp lại dữ liệu máy chủ", async () => {
+    const user = userEvent.setup();
+    let getYearCalls = 0;
+    const getYear = vi.fn(async () => {
+      getYearCalls += 1;
+      if (getYearCalls === 1) return configuredYear2026();
+      return {
+        ...configuredYear2026(),
+        source: "TB-SYNTH-2026/LATEST",
+        holidays: ["2026-06-15", "2026-06-22"],
+        version: 2,
+      };
+    });
+    const deps = makeDeps({
+      getOverview: vi.fn(async () => CONFIGURED_OVERVIEW),
+      getYear,
+      saveYear: vi.fn(async () => {
+        throw new SupportHolidaysApiError(409, "conflict", "VERSION_CONFLICT");
+      }),
+    });
+
+    renderWithProviders(
+      <SessionProvider loadSession={async () => MANAGE_SESSION}>
+        <SupportHolidaysView deps={deps} initialYear={2026} />
+      </SessionProvider>,
+    );
+
+    const sourceInput = await screen.findByLabelText(/Số văn bản/);
+    await user.clear(sourceInput);
+    await user.type(sourceInput, "TB-SYNTH-2026/STALE");
+    await user.click(screen.getByRole("button", { name: "Lưu lịch năm 2026" }));
+
+    const reloadButton = await screen.findByRole("button", { name: "Tải lại bản mới nhất" });
+    await user.click(reloadButton);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Tải lại bản mới nhất?" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Tải lại bản mới nhất" }));
+
+    await waitFor(() => {
+      expect(sourceInput).toHaveValue("TB-SYNTH-2026/LATEST");
+    });
+    expect(screen.getByText("22/06/2026")).toBeInTheDocument();
+    expect(screen.getByText("Phiên bản v2")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("không hiện chấm thiếu năm trước khi overview tải xong và khoá nút Mở năm khi đang lưu", async () => {
+    const user = userEvent.setup();
+    const pendingOverview = createDeferred<SupportHolidayOverview>();
+    const pendingSave = createDeferred<SupportHolidayCalendar>();
+    const deps = makeDeps({
+      getOverview: vi.fn(() => pendingOverview.promise),
+      getYear: vi.fn(async () => unconfiguredYear(2026)),
+      saveYear: vi.fn(() => pendingSave.promise),
+    });
+
+    renderWithProviders(
+      <SessionProvider loadSession={async () => MANAGE_SESSION}>
+        <SupportHolidaysView deps={deps} initialYear={2026} />
+      </SessionProvider>,
+    );
+
+    const year2026Btn = await screen.findByRole("button", { name: "2026" });
+    expect(year2026Btn.querySelector(".bg-warning")).toBeNull();
+
+    pendingOverview.resolve(UNCONFIGURED_OVERVIEW);
+    await waitFor(() => {
+      expect(year2026Btn.querySelector(".bg-warning")).not.toBeNull();
+    });
+
+    const sourceInput = screen.getByLabelText(/Số văn bản/);
+    await user.type(sourceInput, "TB-SYNTH-2026/OPEN");
+    await user.click(screen.getByRole("button", { name: "Lưu lịch năm 2026" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Mở năm 2027" })).toBeDisabled();
+    });
+
+    pendingSave.resolve({
+      ...configuredYear2026(),
+      source: "TB-SYNTH-2026/OPEN",
     });
   });
 });

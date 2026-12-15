@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -88,6 +89,11 @@ class RefundCreditMatchedIT extends RefundCreditFixture {
     @Autowired vn.unicom.thi360.shared.outbox.OutboxRelay relay;
     @MockitoBean MockVnpayGateway gateway;
     final Instant effective = Instant.parse("2020-12-17T08:10:00Z");
+
+    @BeforeEach
+    void seedYear2020() {
+        seedCalendarYear2020();
+    }
 
     @Test
     void authorizedStatementWithoutAnOriginalMethodNeverConfirmsCredit() throws Exception {

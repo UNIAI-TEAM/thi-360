@@ -7,13 +7,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 
-import java.sql.Date;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 class RefundCreditEvidenceIT extends RefundCreditFixture {
+    @BeforeEach
+    void seedYear2020() {
+        seedCalendarYear2020();
+    }
+
     @Test
     void ledgerSuccessWithoutBankEvidenceRemainsDue() throws Exception {
         staff(QUEUE, "ORDER.VIEW", "ORDER.REFUND");
@@ -65,7 +69,11 @@ abstract class RefundCreditFixture extends SupportHttpFixture {
     }
 
     @BeforeEach
-    void seedRefundCreditCalendar() {
+    void clearCalendarYear2020() {
+        jdbc.update("DELETE FROM support.business_calendar_year WHERE year = 2020");
+    }
+
+    protected void seedCalendarYear2020() {
         jdbc.update("DELETE FROM support.business_calendar_year WHERE year = 2020");
         jdbc.update(
                 "INSERT INTO support.business_calendar_year(id, year, source, version) VALUES (?, 2020, 'FLOW test', 1)",
@@ -73,7 +81,7 @@ abstract class RefundCreditFixture extends SupportHttpFixture {
         jdbc.update(
                 "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, 2020, ?)",
                 UUID.randomUUID(),
-                Date.valueOf(LocalDate.of(2020, 1, 1)));
+                LocalDate.of(2020, 6, 15));
     }
 
     @AfterEach

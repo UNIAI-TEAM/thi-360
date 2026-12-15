@@ -12785,7 +12785,6 @@
     },
     "configuredYears": {
       "heading": "Các năm đã khai",
-      "empty": "Chưa có năm nào được khai báo.",
       "daysCount": "{count, number} ngày"
     },
     "errors": {
