@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Card } from "@thi360/ui";
+import { Badge, Card, COVER_PREVIEW_ASPECTS, focusToObjectPosition } from "@thi360/ui";
 import { ArrowRight, CircleAlert, CircleCheck, Clock, TriangleAlert } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
@@ -45,9 +45,17 @@ export function ListingCardPreview({ exam, terms, coverUrl, listing }: ListingCa
       >
         {coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- ảnh bản nháp lấy qua API quản trị cùng gốc
-          <img src={coverUrl} alt="" className="aspect-video w-full object-cover" />
+          <img
+            src={coverUrl}
+            alt=""
+            style={{
+              aspectRatio: String(COVER_PREVIEW_ASPECTS.storefront),
+              objectPosition: focusToObjectPosition(terms.coverFocus),
+            }}
+            className="w-full object-cover"
+          />
         ) : (
-          <CoverFallback label={exam.code} className="p-4" />
+          <CoverFallback label={exam.code} aspect={COVER_PREVIEW_ASPECTS.storefront} className="p-4" />
         )}
         <div className="flex flex-col gap-2.5 p-4">
           <div className="flex flex-wrap gap-1.5">

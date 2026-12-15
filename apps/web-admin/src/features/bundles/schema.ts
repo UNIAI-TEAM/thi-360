@@ -1,3 +1,4 @@
+import type { FocusPoint } from "@thi360/ui";
 import { z } from "zod";
 
 import { integerOf } from "./format";
@@ -22,6 +23,7 @@ export interface BundleFormValues {
   summary: string;
   description: string;
   coverAssetId: string | null;
+  coverFocus: FocusPoint | null;
   examIds: string[];
   listPriceVnd: string;
   attemptsPerExam: string;
@@ -60,6 +62,12 @@ export function buildBundleFormSchema(messages: BundleValidationMessages) {
     summary: z.string().max(BUNDLE_LIMITS.summary, messages.summaryMax),
     description: z.string().max(BUNDLE_LIMITS.description, messages.descriptionMax),
     coverAssetId: z.string().nullable(),
+    coverFocus: z
+      .object({
+        x: z.number().min(0).max(1),
+        y: z.number().min(0).max(1),
+      })
+      .nullable(),
     examIds: z
       .array(z.string())
       .min(BUNDLE_LIMITS.itemsMin, messages.itemsRange)
@@ -91,6 +99,7 @@ export function createInitialBundleFormValues(defaultExamKindItemId = ""): Bundl
     summary: "",
     description: "",
     coverAssetId: null,
+    coverFocus: null,
     examIds: [],
     listPriceVnd: "",
     attemptsPerExam: "",
@@ -108,6 +117,10 @@ export function detailToBundleFormValues(detail: BundleDetailResponse): BundleFo
     summary: detail.summary ?? "",
     description: detail.description ?? "",
     coverAssetId: detail.coverAssetId ?? null,
+    coverFocus:
+      detail.coverAssetId && detail.coverFocus
+        ? { x: detail.coverFocus.x, y: detail.coverFocus.y }
+        : null,
     examIds: [...detail.items]
       .sort((a, b) => a.position - b.position)
       .map((item) => item.examId),
@@ -132,7 +145,9 @@ export function buildCreateBundleRequest(values: BundleFormValues): CreateBundle
     name: values.name.trim(),
     ...(summary ? { summary } : {}),
     ...(description ? { description } : {}),
-    ...(values.coverAssetId ? { coverAssetId: values.coverAssetId } : {}),
+    ...(values.coverAssetId
+      ? { coverAssetId: values.coverAssetId, coverFocus: values.coverFocus }
+      : {}),
     examIds: values.examIds,
     ...(listPriceVnd !== null ? { listPriceVnd } : {}),
     ...(attemptsPerExam !== null ? { attemptsPerExam } : {}),
@@ -157,6 +172,7 @@ export function buildUpdateBundleRequest(
     summary: values.summary.trim(),
     description: values.description.trim(),
     ...(values.coverAssetId ? { coverAssetId: values.coverAssetId } : {}),
+    coverFocus: values.coverAssetId ? values.coverFocus : null,
     examIds: values.examIds,
     ...(listPriceVnd !== null ? { listPriceVnd } : {}),
     ...(attemptsPerExam !== null ? { attemptsPerExam } : {}),

@@ -6172,23 +6172,16 @@
       "cover": {
         "label": "Ảnh bìa",
         "alt": "Ảnh bìa bài thi",
-        "uploading": "Đang tải ảnh lên",
-        "current": "Ảnh bìa đang chọn",
-        "none": "Chưa có ảnh bìa",
-        "choose": "Chọn ảnh",
-        "replace": "Đổi ảnh",
-        "remove": "Bỏ ảnh",
-        "hint": "JPG, PNG hoặc WEBP · tối đa {max, number} MB · cạnh ngắn từ 480 px, tối đa 4.096 × 4.096 px. Không có ảnh thì thẻ dùng ảnh mặc định (chỉ là cảnh báo khi công bố).",
-        "keep": "Ảnh đang dùng được giữ nguyên.",
+        "publishNote": "Không có ảnh thì thẻ dùng ảnh mặc định (chỉ là cảnh báo khi công bố).",
+        "keep": "Ảnh hiện tại vẫn được giữ nguyên.",
         "errors": {
-          "type": "Tệp {name} không đúng định dạng. Chọn ảnh JPG, PNG hoặc WEBP.",
-          "tooLarge": "Ảnh lớn hơn {max, number} MB. Chọn ảnh nhỏ hơn.",
-          "empty": "Tệp {name} trống. Chọn tệp khác.",
-          "dimensionsSmall": "Cạnh ngắn của ảnh nhỏ hơn 480 px. Chọn ảnh lớn hơn.",
-          "dimensionsLarge": "Ảnh rộng hoặc cao hơn 4.096 px. Chọn ảnh nhỏ hơn.",
-          "corrupt": "Tệp {name} bị hỏng hoặc không đọc hết được. Chọn tệp khác.",
+          "type": "Tệp {name} không phải ảnh JPG, PNG hoặc WEBP. Bạn hãy chọn ảnh khác.",
+          "tooLarge": "Ảnh lớn hơn {max, number} MB. Bạn hãy chọn ảnh nhẹ hơn.",
+          "empty": "Tệp {name} đang trống. Bạn hãy chọn ảnh khác.",
+          "dimensionsLarge": "Ảnh {name} có hơn 50 triệu điểm ảnh, vượt mức cho phép. Bạn hãy chọn ảnh nhỏ hơn.",
+          "corrupt": "Tệp {name} bị hỏng hoặc không đọc hết được. Bạn hãy chọn ảnh khác.",
           "forbidden": "Bạn không có quyền đổi ảnh bìa.",
-          "generic": "Không tải được ảnh lên. Thử lại."
+          "generic": "Chưa tải được ảnh lên. Bạn hãy thử lại."
         }
       },
       "benefit": {
@@ -10971,7 +10964,7 @@
       "cover": {
         "alt": "Ảnh bìa bộ đề",
         "fallbackLabel": "Bộ đề",
-        "hint": "JPG, PNG hoặc WEBP · tối đa {max, number} MB · cạnh ngắn từ 480 px, tối đa 4.096 × 4.096 px. Không có ảnh thì thẻ dùng ảnh mặc định."
+        "hintNote": "Không có ảnh thì thẻ dùng ảnh mặc định."
       },
       "currency": "đ",
       "examKindsError": "Không tải được danh sách kỳ thi.",

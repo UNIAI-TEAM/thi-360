@@ -1,13 +1,15 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { notify } from "@thi360/ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  COVER_PATH,
   COVER_URL,
   examServer,
   LISTING_PATH,
   listingServer,
   listingWire,
+  NEW_COVER_ASSET,
   publishedWire,
   renderListingTab,
   VIEW_ONLY,
@@ -225,6 +227,7 @@ describe("tab Thông tin bán: lưu", () => {
     expect(putBody).toEqual({
       expectedRevision: 7,
       coverAssetId: "33333333-3333-3333-3333-333333333333",
+      coverFocus: null,
       summary: "Short description of the card",
       description: "Exam description shown on the detail page.",
       objectives: "Get used to the time pressure.",
@@ -506,5 +509,181 @@ describe("tab Thông tin bán: trạng thái tải", () => {
     renderListingTab();
     expect(await screen.findByText("Không tải được thông tin bán")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
+  });
+});
+
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const COVER_FRAME_SIZES: Record<string, { width: number; height: number }> = {
+  "cover-main": { width: 320, height: 180 },
+  storefront: { width: 205, height: 100 },
+  detail: { width: 320, height: 120 },
+  myExams: { width: 160, height: 90 },
+};
+
+function setupEditorGeometry(dialog: HTMLElement) {
+  for (const [id, size] of Object.entries(COVER_FRAME_SIZES)) {
+    const frame = dialog.querySelector(`[data-focus-frame="${id}"]`) as HTMLElement | null;
+    if (!frame) continue;
+    const rect = {
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: size.width,
+      bottom: size.height,
+      width: size.width,
+      height: size.height,
+      toJSON: () => ({}),
+    } as DOMRect;
+    frame.getBoundingClientRect = () => rect;
+    const img = frame.querySelector("img") as HTMLImageElement | null;
+    if (img) {
+      Object.defineProperty(img, "naturalWidth", { value: 2000, configurable: true });
+      Object.defineProperty(img, "naturalHeight", { value: 1000, configurable: true });
+      img.getBoundingClientRect = () => rect;
+      fireEvent.load(img);
+    }
+  }
+}
+
+describe("tab Thông tin bán: ảnh bìa và coverFocus (AC-2)", () => {
+  it("tải ảnh mới từ ô trống: hiện trạng thái đang tải, sau đó ảnh căn giữa + nút Điều chỉnh, lưu gửi coverFocus null", async () => {
+    const server = listingServer(listingWire({ coverAssetId: undefined, coverUrl: undefined, coverFocus: null }))
+      .on("POST", COVER_PATH, { status: 201, body: { assetId: NEW_COVER_ASSET, url: `${COVER_PATH}/${NEW_COVER_ASSET}` } })
+      .on("PUT", LISTING_PATH, {
+        status: 200,
+        body: listingWire({
+          revision: 8,
+          coverAssetId: NEW_COVER_ASSET,
+          coverUrl: `${COVER_PATH}/${NEW_COVER_ASSET}`,
+          coverFocus: null,
+        }),
+      })
+      .hold("POST", COVER_PATH)
+      .install();
+    const user = userEvent.setup();
+    renderListingTab();
+
+    await screen.findByText("Kéo ảnh bìa vào đây, hoặc bấm Chọn ảnh");
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await user.upload(input, new File([PNG_BYTES], "cover-new.png", { type: "image/png" }));
+
+    expect(await screen.findByText("Đang tải ảnh lên…")).toBeInTheDocument();
+    server.release("POST", COVER_PATH);
+
+    const img = await screen.findByRole("img", { name: "Ảnh bìa bài thi" });
+    expect(img).toHaveStyle({ objectPosition: "50% 50%" });
+    expect(screen.getByRole("button", { name: "Điều chỉnh" })).toBeInTheDocument();
+
+    await user.click(saveButton());
+    await waitFor(() => expect(server.calls("PUT", LISTING_PATH)).toHaveLength(1));
+    expect(server.calls("PUT", LISTING_PATH)[0]!.body).toMatchObject({
+      coverAssetId: NEW_COVER_ASSET,
+      coverFocus: null,
+    });
+  });
+
+  it("chỉnh vị trí rồi lưu: PUT listing mang coverFocus mới, và mở lại màn hiện đúng vị trí đã lưu", async () => {
+    let savedFocus: { x: number; y: number } | null = null;
+    const server = listingServer(listingWire({ coverFocus: null }))
+      .on("PUT", LISTING_PATH, (req) => {
+        const body = req.body as { coverFocus?: { x: number; y: number } | null };
+        savedFocus = body.coverFocus ?? null;
+        return {
+          status: 200,
+          body: listingWire({ revision: 8, coverFocus: savedFocus }),
+        };
+      })
+      .install();
+    const user = userEvent.setup();
+    const first = renderListingTab();
+
+    await screen.findByRole("img", { name: "Ảnh bìa bài thi" });
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
+    setupEditorGeometry(dialog);
+
+    const mainFrame = dialog.querySelector('[data-focus-frame="cover-main"]') as HTMLElement;
+    fireEvent.pointerDown(mainFrame, { pointerId: 1, clientX: 100, clientY: 50 });
+    fireEvent.pointerMove(mainFrame, { pointerId: 1, clientX: 84, clientY: 50 });
+    fireEvent.pointerUp(mainFrame, { pointerId: 1 });
+
+    const detailFrame = dialog.querySelector('[data-focus-frame="detail"]') as HTMLElement;
+    fireEvent.pointerDown(detailFrame, { pointerId: 2, clientX: 100, clientY: 60 });
+    fireEvent.pointerMove(detailFrame, { pointerId: 2, clientX: 100, clientY: 70 });
+    fireEvent.pointerUp(detailFrame, { pointerId: 2 });
+
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    expect(screen.getByRole("img", { name: "Ảnh bìa bài thi" })).toHaveStyle({ objectPosition: "90% 25%" });
+    expect(screen.getByText("Có thay đổi chưa lưu")).toBeInTheDocument();
+
+    await user.click(saveButton());
+    await waitFor(() => expect(server.calls("PUT", LISTING_PATH)).toHaveLength(1));
+    expect(server.calls("PUT", LISTING_PATH)[0]!.body).toMatchObject({
+      coverFocus: { x: 0.9, y: 0.25 },
+    });
+    first.unmount();
+
+    listingServer(listingWire({ revision: 8, coverFocus: savedFocus })).install();
+    renderListingTab();
+    expect(await screen.findByRole("img", { name: "Ảnh bìa bài thi" })).toHaveStyle({ objectPosition: "90% 25%" });
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const reopened = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
+    expect(reopened.querySelector('[data-focus-frame="cover-main"] img')).toHaveStyle({ objectPosition: "90% 25%" });
+  });
+
+  it("đổi ảnh A sang B rồi chỉnh lệch, lưu một lần: request mang asset B và vị trí đã chỉnh", async () => {
+    const server = listingServer(listingWire({ coverFocus: { x: 0.1, y: 0.9 } }))
+      .on("POST", COVER_PATH, { status: 201, body: { assetId: NEW_COVER_ASSET, url: `${COVER_PATH}/${NEW_COVER_ASSET}` } })
+      .on("PUT", LISTING_PATH, (req) => ({
+        status: 200,
+        body: listingWire({ revision: 8, ...(req.body as object), coverUrl: `${COVER_PATH}/${NEW_COVER_ASSET}` }),
+      }))
+      .install();
+    const user = userEvent.setup();
+    renderListingTab();
+
+    await screen.findByRole("img", { name: "Ảnh bìa bài thi" });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await user.upload(input, new File([PNG_BYTES], "cover-b.png", { type: "image/png" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Ảnh bìa bài thi" })).toHaveAttribute(
+        "src",
+        `${COVER_PATH}/${NEW_COVER_ASSET}`,
+      ),
+    );
+    expect(screen.getByRole("img", { name: "Ảnh bìa bài thi" })).toHaveStyle({ objectPosition: "50% 50%" });
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
+    setupEditorGeometry(dialog);
+
+    const mainFrame = dialog.querySelector('[data-focus-frame="cover-main"]') as HTMLElement;
+    fireEvent.pointerDown(mainFrame, { pointerId: 1, clientX: 100, clientY: 50 });
+    fireEvent.pointerMove(mainFrame, { pointerId: 1, clientX: 112, clientY: 50 });
+    fireEvent.pointerUp(mainFrame, { pointerId: 1 });
+
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+
+    await user.click(saveButton());
+    await waitFor(() => expect(server.calls("PUT", LISTING_PATH)).toHaveLength(1));
+    expect(server.calls("PUT", LISTING_PATH)[0]!.body).toMatchObject({
+      coverAssetId: NEW_COVER_ASSET,
+      coverFocus: { x: 0.2, y: 0.5 },
+    });
+  });
+
+  it("chỉ đổi coverFocus trên bài đã công bố: dải giá đang bán báo có thay đổi ở ảnh bìa", async () => {
+    listingServer(
+      listingWire({
+        coverFocus: { x: 0.8, y: 0.2 },
+        published: publishedWire({ coverFocus: null }),
+      }),
+    ).install();
+    renderListingTab();
+
+    const note = await screen.findByRole("note", { name: /Giá đang bán/ });
+    expect(note).toHaveTextContent("ảnh bìa");
   });
 });
