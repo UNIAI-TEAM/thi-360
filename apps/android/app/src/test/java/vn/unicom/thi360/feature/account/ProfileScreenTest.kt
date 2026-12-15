@@ -2,6 +2,10 @@ package vn.unicom.thi360.feature.account
 
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -32,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLooper
 import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.InMemoryTokenStore
@@ -40,7 +45,10 @@ import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.LoadStateTestTags
+import vn.unicom.thi360.feature.account.avatar.AvatarEditorHostViewModel
+import vn.unicom.thi360.feature.account.avatar.AvatarEditorSnackbarKind
 import vn.unicom.thi360.feature.account.avatar.AvatarEditorTestTags
+import vn.unicom.thi360.feature.account.avatar.rememberAvatarEditorHostViewModel
 import vn.unicom.thi360.shell.AppRoot
 import vn.unicom.thi360.shell.Destination
 import vn.unicom.thi360.testing.ContractFakeServer
@@ -1094,5 +1102,175 @@ class ProfileScreenTest {
             }.getOrDefault(false)
         }
         assertEquals(1, server.requestCount("PUT", "/api/v1/me/avatar/focus"))
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun accountASaveFinishingWhileProfileUnmountedDoesNotOverwriteAccountBStoreOrShowSnackbar() {
+        val sourcePath = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002"
+        val avatarPath = "/api/v1/avatars/00000000-0000-7000-8000-000000000003"
+        val releaseSave = CountDownLatch(1)
+        val profileBJson = """
+            {
+              "username": "student.beta",
+              "fullName": "Trần Hoàng B",
+              "email": "student.beta@thi360.vn",
+              "emailVerified": true,
+              "phone": "0988776655",
+              "avatarAssetId": null,
+              "avatarUrl": null,
+              "avatarSourceUrl": null,
+              "avatarFocus": null,
+              "pendingEmail": null
+            }
+        """.trimIndent()
+
+        server.respond("GET", avatarPath) { pngMockResponse() }
+        server.respond("GET", sourcePath) {
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "image/png")
+                .setBody(okio.Buffer().write(createSamplePngBytes(width = 60, height = 120)))
+        }
+        server.respondDynamic("GET", "/api/v1/me/profile") { req ->
+            if (req.getHeader("Authorization") == "Bearer token-b") {
+                MockResponse()
+                    .setResponseCode(200)
+                    .addHeader("Content-Type", "application/json")
+                    .setBody(profileBJson)
+            } else {
+                ContractFakeServer.apiFixtureResponse(200, "me-profile-200-with-avatar-source.json")
+            }
+        }
+        server.respondDynamic("PUT", "/api/v1/me/avatar/focus") {
+            releaseSave.await(10, TimeUnit.SECONDS)
+            ContractFakeServer.apiFixtureResponse(200, "me-avatar-focus-200.json")
+        }
+
+        val stackA = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                testSignedInTokens(
+                    username = "student.demo",
+                    accountId = "019320a0-0000-7000-8000-000000000001",
+                    accessToken = "token-a",
+                    refreshToken = "refresh-a",
+                ),
+            ),
+            localeProvider = { AppLocale.VI },
+        )
+        val gatewayA = OpenApiProfileGateway.fromSessionStack(stackA, server.url("/"))
+        val storeA = AccountProfileStore(gatewayA)
+
+        val stackB = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                testSignedInTokens(
+                    username = "student.beta",
+                    accountId = "019320a0-0000-7000-8000-000000000002",
+                    accessToken = "token-b",
+                    refreshToken = "refresh-b",
+                ),
+            ),
+            localeProvider = { AppLocale.VI },
+        )
+        val gatewayB = OpenApiProfileGateway.fromSessionStack(stackB, server.url("/"))
+        val storeB = AccountProfileStore(gatewayB)
+        val appContext = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+
+        var stage by mutableStateOf("A")
+        var capturedHost: AvatarEditorHostViewModel? = null
+
+        composeRule.setContent {
+            capturedHost = rememberAvatarEditorHostViewModel()
+            LaunchedEffect(stage) {
+                if (stage == "B") {
+                    ProfileDraftViewModel.clearAllActiveDrafts()
+                }
+            }
+            vn.unicom.thi360.core.theme.Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                when (stage) {
+                    "A" -> ProfileScreen(
+                        dependencies = ProfileDependencies(
+                            profileStore = storeA,
+                            profileGateway = gatewayA,
+                            accountDeletionGateway = OpenApiAccountDeletionGateway.fromSessionStack(stackA, server.url("/")),
+                            sessionManager = stackA.sessionManager,
+                            imageLoader = coil3.SingletonImageLoader.get(appContext),
+                            apiBaseUrl = server.url("/"),
+                        ),
+                    )
+
+                    "B" -> ProfileScreen(
+                        dependencies = ProfileDependencies(
+                            profileStore = storeB,
+                            profileGateway = gatewayB,
+                            accountDeletionGateway = OpenApiAccountDeletionGateway.fromSessionStack(stackB, server.url("/")),
+                            sessionManager = stackB.sessionManager,
+                            imageLoader = coil3.SingletonImageLoader.get(appContext),
+                            apiBaseUrl = server.url("/"),
+                        ),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_PROGRESS).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        stage = "LOCKED"
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(ProfileTestTags.SCREEN).assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+
+        releaseSave.countDown()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            ShadowLooper.idleMainLooper()
+            val state = capturedHost?.uiState?.value
+            state?.pendingProfileSync != null && state.pendingSnackbar == AvatarEditorSnackbarKind.FOCUS_SAVED
+        }
+
+        stage = "B"
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(ProfileTestTags.FULL_NAME_FIELD).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Account B profile store must not be overwritten with Account A profile",
+            "student.beta",
+            storeB.currentProfileOrNull()?.username,
+        )
+        assertEquals("Trần Hoàng B", storeB.currentProfileOrNull()?.fullName)
+        composeRule.onNodeWithTag(ProfileTestTags.FULL_NAME_FIELD)
+            .performScrollTo()
+            .assertTextContains("Trần Hoàng B")
+        composeRule.onNodeWithTag(ProfileTestTags.SNACKBAR).assertDoesNotExist()
     }
 }

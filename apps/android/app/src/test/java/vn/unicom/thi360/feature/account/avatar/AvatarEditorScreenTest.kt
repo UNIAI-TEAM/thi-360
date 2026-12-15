@@ -387,4 +387,61 @@ class AvatarEditorScreenTest {
         val savingSaveNode = composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).fetchSemanticsNode()
         assertEquals(listOf("Lưu"), savingSaveNode.config[SemanticsProperties.ContentDescription])
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun unknownStatePortraitImageAllowsVerticalSwipeOnStageToScrollToRetryButton() {
+        var dragCalls = 0
+        var retryCalls = 0
+
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                AvatarEditorScreen(
+                    sourceBitmap = testBitmap(300, 600),
+                    focus = AvatarFocus.Center,
+                    saveState = SaveState.Unknown,
+                    onDrag = { _, _, _ -> dragCalls++ },
+                    onMoveAction = { _, _ -> },
+                    onCenter = {},
+                    onCancel = {},
+                    onSave = {},
+                    onRetryReconcile = { retryCalls++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.STAGE).assertIsDisplayed()
+        val cancelTop = composeRule.onNodeWithTag(AvatarEditorTestTags.CANCEL_BUTTON).getUnclippedBoundsInRoot().top
+        val beforeRetryBounds = composeRule.onNodeWithTag(AvatarEditorTestTags.EDITOR_UNKNOWN_RETRY_BUTTON)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Retry button bottom (${beforeRetryBounds.bottom}) should initially extend past bottom bar top ($cancelTop)",
+            beforeRetryBounds.bottom > cancelTop,
+        )
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.STAGE).performTouchInput {
+            swipe(
+                start = Offset(centerX, bottom - 16f),
+                end = Offset(centerX, top + 16f),
+                durationMillis = 200,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Vertical swipe on locked stage must not invoke onDrag", 0, dragCalls)
+        val afterRetryBounds = composeRule.onNodeWithTag(AvatarEditorTestTags.EDITOR_UNKNOWN_RETRY_BUTTON)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Vertical swipe on locked stage must scroll Retry button upward (before=${beforeRetryBounds.top}, after=${afterRetryBounds.top})",
+            afterRetryBounds.top < beforeRetryBounds.top,
+        )
+        assertTrue(
+            "After scrolling, Retry button bottom (${afterRetryBounds.bottom}) must sit above bottom bar ($cancelTop)",
+            afterRetryBounds.bottom <= cancelTop,
+        )
+        composeRule.onNodeWithTag(AvatarEditorTestTags.EDITOR_UNKNOWN_RETRY_BUTTON)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, retryCalls)
+    }
 }
