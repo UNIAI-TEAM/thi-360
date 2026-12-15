@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { createApiClient, getSupportDeskTicket, PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +8,11 @@ import type * as SessionApi from "@/features/session/api";
 import en_messages from "@/messages/en.json";
 import vi_messages from "@/messages/vi.json";
 import { ContentApiError } from "@/features/content/api-error";
+import { createBrowserApiClient, getPrincipalGuard } from "@/lib/api/client";
+import { useGatedQuery } from "@/lib/api/gated-query";
 import { ApiStatusError } from "@/lib/api/query-client";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import { FORBIDDEN_PATH, QueryProvider } from "./query-provider";
 
 const mocks = vi.hoisted(() => ({
@@ -106,13 +111,16 @@ describe("QueryProvider: lỗi toàn cục", () => {
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 
-  it("401 khi /auth/refresh lỗi khác 401 thì gọi logout tối đa rồi mới về trang đăng nhập", async () => {
-    mocks.refreshSession.mockRejectedValue(new ApiStatusError(500));
-    queryFn.mockRejectedValue(new ApiStatusError(401));
+  it("401 khi /auth/refresh gặp 503 hoặc mất mạng thì không đăng xuất, không redirect và hồi phục khi thử lại", async () => {
+    mocks.refreshSession.mockRejectedValueOnce(new ApiStatusError(503));
+    queryFn.mockRejectedValueOnce(new ApiStatusError(401));
     renderProbe();
 
-    await waitFor(() => expect(mocks.redirectToLogin).toHaveBeenCalledTimes(1));
-    expect(mocks.clearSessionBestEffort).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mocks.refreshSession).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId("a")).toHaveTextContent("error"));
+    expect(mocks.clearSessionBestEffort).not.toHaveBeenCalled();
+    expect(mocks.redirectToLogin).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
   });
 
   it("401 lặp lại ngay sau khi vừa refresh ở cùng URL thì không refresh lại mà đăng xuất rồi về đăng nhập", async () => {
@@ -240,5 +248,139 @@ describe("QueryProvider: lỗi toàn cục", () => {
     expect(input).toHaveValue("ops.admin");
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(FORBIDDEN_PATH));
     expect(mocks.toastError).toHaveBeenCalledWith(en_messages.errors.forbiddenToast);
+  });
+
+  it("AC-4: 403 tài nguyên trên truy vấn nguồn thời gian thực giữ tại chỗ (không refresh, không reload, không redirect /forbidden)", async () => {
+    const hub = createControllableRealtimeHub("healthy");
+    const fetch403: typeof fetch = async () =>
+      new Response(JSON.stringify({ code: "FORBIDDEN", message: "no scope" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      });
+    const client = createApiClient("http://api.test", { fetch: fetch403 });
+    const ticketId = "01a25ed2-0001-7000-8000-000000000403";
+
+    function RealtimeProbe() {
+      const q = useGatedQuery({
+        source: REALTIME_SOURCES.deskTicket.source(ticketId),
+        spec: REALTIME_SOURCES.deskTicket,
+        queryKey: ["rt-403", ticketId],
+        queryFn: () => getSupportDeskTicket(client, ticketId),
+      });
+      return <p data-testid="rt-state">{q.denied ? `denied-${q.denied.status}` : q.status}</p>;
+    }
+
+    render(
+      <NextIntlClientProvider locale="vi" messages={vi_messages}>
+        <QueryProvider navigate={mocks.navigate} hub={hub}>
+          <RealtimeProbe />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("rt-state")).toHaveTextContent("denied-403"));
+    expect(mocks.refreshSession).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it("AC-4: 403 ORIGIN_INVALID qua DeskHttpError từ phản hồi HTTP thật vẫn chuyển /forbidden?reason=origin", async () => {
+    const hub = createControllableRealtimeHub("healthy");
+    const fetchOrigin: typeof fetch = async () =>
+      new Response(JSON.stringify({ code: "ORIGIN_INVALID", message: "bad origin" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      });
+    const client = createApiClient("http://api.test", { fetch: fetchOrigin });
+    const ticketId = "01a25ed2-0001-7000-8000-000000000404";
+
+    function OriginProbe() {
+      const q = useGatedQuery({
+        source: REALTIME_SOURCES.deskTicket.source(ticketId),
+        spec: REALTIME_SOURCES.deskTicket,
+        queryKey: ["rt-origin", ticketId],
+        queryFn: () => getSupportDeskTicket(client, ticketId),
+      });
+      return <p data-testid="origin-state">{q.status}</p>;
+    }
+
+    render(
+      <NextIntlClientProvider locale="vi" messages={vi_messages}>
+        <QueryProvider navigate={mocks.navigate} hub={hub}>
+          <OriginProbe />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(mocks.replace).toHaveBeenCalledWith(`${FORBIDDEN_PATH}?reason=origin`),
+    );
+    expect(mocks.refreshSession).not.toHaveBeenCalled();
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it("AC-5: lệch principal ẩn dữ liệu cũ, đóng hub, xóa cache và tải lại trang hiện tại", async () => {
+    const hub = createControllableRealtimeHub("healthy");
+    const guard = getPrincipalGuard();
+    guard.reset();
+    guard.bind("APP:admin-A");
+    queryFn.mockResolvedValue({ secret: "DATA-OF-ADMIN-A" });
+
+    function SecretProbe() {
+      const q = useQuery({ queryKey: ["secret"], queryFn });
+      const data = q.data as { secret?: string } | undefined;
+      return <p data-testid="secret">{data?.secret ?? "EMPTY"}</p>;
+    }
+
+    render(
+      <NextIntlClientProvider locale="vi" messages={vi_messages}>
+        <QueryProvider navigate={mocks.navigate} hub={hub}>
+          <SecretProbe />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("secret")).toHaveTextContent("DATA-OF-ADMIN-A"));
+
+    await act(async () => {
+      const browserClient = createBrowserApiClient({
+        fetch: async () =>
+          new Response(JSON.stringify({}), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              [PRINCIPAL_HEADER_NAME]: "APP:admin-B",
+            },
+          }),
+      });
+      await browserClient.GET("/api/v1/me").catch(() => {});
+    });
+
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(window.location.href));
+    expect(hub.logoutCalls).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("DATA-OF-ADMIN-A")).toBeNull();
+    guard.reset();
+  });
+
+  it("AC-8: refresh cùng phiên không làm đổi epoch principalGuard", async () => {
+    const hub = createControllableRealtimeHub("healthy");
+    const guard = getPrincipalGuard();
+    guard.reset();
+    guard.bind("APP:admin-same");
+    const epochBefore = guard.epoch();
+
+    queryFn.mockRejectedValueOnce(new ApiStatusError(401));
+    render(
+      <NextIntlClientProvider locale="vi" messages={vi_messages}>
+        <QueryProvider navigate={mocks.navigate} hub={hub}>
+          <Probe keys={["same-session"]} />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => expect(mocks.refreshSession).toHaveBeenCalledTimes(1));
+    expect(guard.epoch()).toBe(epochBefore);
+    guard.reset();
   });
 });

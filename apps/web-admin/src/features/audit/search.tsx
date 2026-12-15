@@ -1,6 +1,5 @@
 "use client";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { useQuery } from "@tanstack/react-query";
 import { listAuditEvents } from "@thi360/api-client";
 import {
   Button,
@@ -36,9 +35,11 @@ import {
   useAuditTargetLabels,
 } from "@/lib/audit-labels";
 import { apiQuery, fields, readFilters, listParams } from "./query";
-import { Gate, Notice, auditOptions, recordAuditNavigation } from "./shared";
+import { auditFeedOptions, Gate, Notice, recordAuditNavigation } from "./shared";
 import { rememberReturnSource, rememberReturnSourceOnClick, useReturnPath } from "./return-link";
-import { getErrorStatus } from "@/lib/api/query-client";
+import { useGatedQuery } from "@/lib/api/gated-query";
+import { getErrorStatus, isAccessDeniedStatus } from "@/lib/api/query-client";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { rememberListUrl } from "@/lib/list-return";
 import { EventTime } from "./event-time";
 import { vietnamDate } from "@/features/support/filters";
@@ -371,11 +372,14 @@ function Results({ scope, search }: { scope: string; search: string }) {
     const clean = listParams(q ?? {}).toString();
     rememberListUrl("/audit", clean ? `/audit?${clean}` : "/audit");
   }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
-  const result = useQuery({
+  const listSource = useMemo(() => REALTIME_SOURCES.auditList.source(search), [search]);
+  const result = useGatedQuery({
+    source: listSource,
+    spec: REALTIME_SOURCES.auditList,
     queryKey: ["journal", scope, "list", q],
     enabled: !!q,
     queryFn: () => listAuditEvents(createBrowserApiClient(), apiQuery(q!)),
-    ...auditOptions,
+    ...auditFeedOptions,
   });
   const pageHref = (page: number) => {
     const next = listParams({ ...q, page });
@@ -386,11 +390,8 @@ function Results({ scope, search }: { scope: string; search: string }) {
   const otherFields = fields.filter((k) => k !== "targetId" && k !== "action");
   const [moreOpen, setMoreOpen] = useState(() => otherFields.some((k) => Boolean(params.get(k))));
   const reset = source ? "/audit?" + new URLSearchParams({ returnTo: source }) : "/audit";
-  if (
-    result.isError &&
-    [401, 403, 404].includes(getErrorStatus(result.error) ?? 0)
-  )
-    return <Notice error={result.error} retry={() => void result.refetch()} />;
+  if (result.denied || (result.isError && isAccessDeniedStatus(getErrorStatus(result.error))))
+    return <Notice error={result.denied ?? result.error} retry={() => void result.refetch()} />;
 
   const items = result.data?.items ?? [];
   const totalItems = result.data?.totalItems ?? 0;

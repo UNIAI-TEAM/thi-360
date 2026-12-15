@@ -51,6 +51,7 @@ import {
   ExternalLink,
   Link2,
   Loader2,
+  Lock,
   Mail,
   Paperclip,
   PhoneCall,
@@ -60,12 +61,29 @@ import {
   UserCheck,
   UserPlus,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  effectiveInterval,
+  useRealtimeHealth,
+  useRealtimeSync,
+} from "@thi360/web-kit/realtime";
 import { EventTime, formatEventTime } from "@/features/audit/event-time";
 import { rememberReturnSourceOnClick } from "@/features/audit/return-link";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import {
+  useFallbackRefetch,
+  useGatedQuery,
+  useGatedStore,
+} from "@/lib/api/gated-query";
+import {
+  getErrorStatus,
+  isAccessDeniedStatus,
+  REALTIME_SOURCE_META_KEY,
+} from "@/lib/api/query-client";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { useListBackHref } from "@/lib/list-return";
 import { AiSourceDrawer } from "./ai-source-drawer";
 import { cleanFilter, listHref } from "./filters";
@@ -76,9 +94,7 @@ import {
   channelLabel,
   classifyResponseDeadline,
   CopyIdButton,
-  denied,
   DeskDetailError,
-  deskErrorStatus,
   formatQueueLabel,
   formatSenderSummary,
   formatShortVietnamDateTime,
@@ -258,49 +274,103 @@ export function Detail({ id }: { id: string }) {
   const desk = useDesk();
   const { user, client, t } = desk;
   const queryClient = useQueryClient();
+  const store = useGatedStore();
+  const health = useRealtimeHealth();
   const filters = useSearchParams().toString();
   const canWrite = user?.realm === "MASTER" || !!user?.permissions.includes("SUPPORT.MODIFY");
+
+  const ticketSource = useMemo(() => REALTIME_SOURCES.deskTicket.source(id), [id]);
+  const messagesSource = useMemo(() => REALTIME_SOURCES.deskTicketMessages.source(id), [id]);
+  const historySource = useMemo(() => REALTIME_SOURCES.deskTicketHistory.source(id), [id]);
+
   const query = useQuery({
     ...scopeOptions,
+    meta: { [REALTIME_SOURCE_META_KEY]: true },
+    refetchInterval: effectiveInterval(REALTIME_SOURCES.deskTicket.baseIntervalMs, health),
     queryKey: ["desk-ticket", user?.realm, user?.id, canWrite, id],
     enabled: !!user,
     queryFn: async () => {
-      const record = await api.getSupportDeskTicket(client(), id);
-      const messages = await api.listSupportDeskMessages(client(), id);
+      const record = await store.gatedFetch(
+        ticketSource,
+        () => api.getSupportDeskTicket(client(), id),
+        { denyStatuses: REALTIME_SOURCES.deskTicket.denyStatuses },
+      );
+      const messages = await store.gatedFetch(
+        messagesSource,
+        () => api.listSupportDeskMessages(client(), id),
+        { denyStatuses: REALTIME_SOURCES.deskTicketMessages.denyStatuses },
+      );
       // Queue-level read and modify scopes can differ even when a user holds both permission codes.
       const history = canWrite
-        ? await api.getSupportTicketHistory(client(), id).catch(async (e) => {
-            if (e instanceof api.DeskHttpError && (e.status === 403 || e.status === 404)) {
-              // Recheck the ticket to distinguish view-only history denial from a transfer during this request.
-              await api.getSupportDeskTicket(client(), id);
-              return null;
-            }
-            throw e;
-          })
+        ? await store
+            .gatedFetch(
+              historySource,
+              () => api.getSupportTicketHistory(client(), id),
+              { denyStatuses: REALTIME_SOURCES.deskTicketHistory.denyStatuses },
+            )
+            .catch(async (e) => {
+              const status = getErrorStatus(e);
+              if (status === 403 || status === 404) {
+                // Recheck the ticket to distinguish view-only history denial from a transfer during this request.
+                await store.gatedFetch(
+                  ticketSource,
+                  () => api.getSupportDeskTicket(client(), id),
+                  { denyStatuses: REALTIME_SOURCES.deskTicket.denyStatuses },
+                );
+                return null;
+              }
+              throw e;
+            })
         : null;
       return { record, messages, history: history?.items ?? [], editable: history !== null };
     },
   });
+
+  const refetchRef = useRef(query.refetch);
+  refetchRef.current = query.refetch;
+  const handleSync = useCallback(() => {
+    void refetchRef.current();
+  }, []);
+  useRealtimeSync(REALTIME_SOURCES.deskTicket.topic, null, handleSync, !!user);
+  useFallbackRefetch(REALTIME_SOURCES.deskTicket.baseIntervalMs, !!user, handleSync);
 
   const [lostStatus, setLostStatus] = useState<403 | 404 | null>(null);
   const rememberedBackHref = useListBackHref("/support");
   const backHref = filters
     ? listHref(filters, id)
     : `${rememberedBackHref}#ticket-${encodeURIComponent(id)}`;
-  const loadedRecord = query.data?.record;
-  const ticketCode = loadedRecord
-    ? formatTicketCode(loadedRecord.ticket.code, id)
-    : null;
+
+  // Subscribe to TanStack Query's tracked data updates while reading gated accepted snapshots.
+  void query.dataUpdatedAt;
+  const ticketGateDenial = store.getGateDenial({ gate: "ticket-view", resource: id });
+  const acceptedRecord = store.getAccepted<RecordView>(ticketSource);
+  const messagesDenial = store.getDenial(messagesSource);
+  const acceptedMessages = store.getAccepted<Messages>(messagesSource);
+  const historyDenial = canWrite ? store.getDenial(historySource) : null;
+  const acceptedHistory = canWrite
+    ? store.getAccepted<Awaited<ReturnType<typeof api.getSupportTicketHistory>>>(historySource)
+    : undefined;
+
+  const ticketCode =
+    !ticketGateDenial && lostStatus === null && acceptedRecord
+      ? formatTicketCode(acceptedRecord.ticket.code, id)
+      : null;
 
   useSetBreadcrumbLeaf(ticketCode);
 
-  if (desk.loading || (user && query.isPending && !query.data && lostStatus === null)) {
+  if (
+    desk.loading ||
+    (user && query.isPending && !acceptedRecord && !ticketGateDenial && lostStatus === null)
+  ) {
     return <DetailSkeleton labelText={t("loading")} />;
   }
 
-  // A failed poll keeps the open case (and any draft); lost access removes it.
-  if (!user || !query.data || lostStatus !== null || (query.isError && denied(query.error))) {
-    const error = lostStatus !== null ? new api.DeskHttpError(lostStatus) : query.error;
+  // A failed poll keeps the open case (and any draft); lost access removes it until a new 2xx succeeds.
+  if (!user || lostStatus !== null || ticketGateDenial !== null || !acceptedRecord) {
+    const error =
+      lostStatus !== null
+        ? new api.DeskHttpError(lostStatus)
+        : (ticketGateDenial ?? query.error);
     return (
       <DeskDetailError
         desk={desk}
@@ -314,19 +384,28 @@ export function Detail({ id }: { id: string }) {
     );
   }
 
-  const { record, messages, history, editable } = query.data;
+  const messagesDenied = messagesDenial !== null || acceptedMessages === undefined;
+  const visibleMessages: Messages = messagesDenied
+    ? { publicMessages: [], internalNotes: [], nextCursor: undefined }
+    : acceptedMessages;
+  const historyDenied = historyDenial !== null;
+  const editable = canWrite && !historyDenied && acceptedHistory !== undefined;
+  const visibleHistory: History = editable ? (acceptedHistory?.items ?? []) : [];
+
   return (
     <CaseFile
-      key={[user.realm, user.id, id, record.queueId, editable].join(":")}
+      key={[user.realm, user.id, id, acceptedRecord.queueId, editable].join(":")}
       id={id}
       backHref={backHref}
       desk={desk}
-      record={record}
-      messages={messages}
-      history={history}
+      record={acceptedRecord}
+      messages={visibleMessages}
+      messagesDenied={messagesDenied}
+      history={visibleHistory}
+      historyDenied={historyDenied}
       editable={editable}
       backgroundError={query.isError ? query.error : undefined}
-      onLost={(error) => setLostStatus(deskErrorStatus(error) === 404 ? 404 : 403)}
+      onLost={(error) => setLostStatus(getErrorStatus(error) === 404 ? 404 : 403)}
       reload={async () => {
         void queryClient.invalidateQueries({ queryKey: SUPPORT_NEW_COUNT_KEY_PREFIX });
         void queryClient.invalidateQueries({ queryKey: ["desk-queue"] });
@@ -387,7 +466,9 @@ function CaseFile({
   desk,
   record,
   messages,
+  messagesDenied,
   history,
+  historyDenied,
   editable,
   backgroundError,
   onLost,
@@ -398,13 +479,16 @@ function CaseFile({
   desk: Desk;
   record: RecordView;
   messages: Messages;
+  messagesDenied: boolean;
   history: History;
+  historyDenied: boolean;
   editable: boolean;
   backgroundError?: unknown;
   onLost: (error: unknown) => void;
   reload: () => Promise<void>;
 }) {
   const { client, t, tQuestion, user } = desk;
+  const tForbidden = useTranslations("forbidden");
   const search = useSearchParams();
   const sourceContext = new URLSearchParams({ supportTicket: id });
   const queue = cleanFilter(new URLSearchParams(search.toString())).toString();
@@ -681,7 +765,7 @@ function CaseFile({
       setStatus(null);
       setCmd(null);
     } catch (e) {
-      if (denied(e)) onLost(e);
+      if (isAccessDeniedStatus(getErrorStatus(e))) onLost(e);
       else setStatus("uncertain");
     }
   }
@@ -696,8 +780,8 @@ function CaseFile({
       toast.success(t("toastClaimed"));
       await reload();
     } catch (e) {
-      if (denied(e)) onLost(e);
-      else setStatus(e instanceof api.DeskHttpError && e.status === 409 ? "conflict" : "uncertain");
+      if (isAccessDeniedStatus(getErrorStatus(e))) onLost(e);
+      else setStatus(getErrorStatus(e) === 409 ? "conflict" : "uncertain");
     } finally {
       lock.current = false;
       setPending(false);
@@ -736,8 +820,8 @@ function CaseFile({
       }
       await reload();
     } catch (e) {
-      if (denied(e)) onLost(e);
-      else setStatus(e instanceof api.DeskHttpError && e.status === 409 ? "conflict" : "uncertain");
+      if (isAccessDeniedStatus(getErrorStatus(e))) onLost(e);
+      else setStatus(getErrorStatus(e) === 409 ? "conflict" : "uncertain");
     } finally {
       lock.current = false;
       setPending(false);
@@ -832,8 +916,8 @@ function CaseFile({
       setCmd(null);
       await reload();
     } catch (e) {
-      if (denied(e)) onLost(e);
-      else setStatus(e instanceof api.DeskHttpError && e.status === 409 ? "conflict" : "uncertain");
+      if (isAccessDeniedStatus(getErrorStatus(e))) onLost(e);
+      else setStatus(getErrorStatus(e) === 409 ? "conflict" : "uncertain");
     } finally {
       lock.current = false;
       setPending(false);
@@ -845,7 +929,7 @@ function CaseFile({
     try {
       return await api.getDeskSupportFile(client(), fid);
     } catch (e) {
-      if (denied(e)) onLost(e);
+      if (isAccessDeniedStatus(getErrorStatus(e))) onLost(e);
       throw e;
     }
   }
@@ -866,7 +950,7 @@ function CaseFile({
         setTimeout(() => URL.revokeObjectURL(url), 0);
       }
     } catch (e) {
-      if (!denied(e)) setStatus("uncertain");
+      if (!isAccessDeniedStatus(getErrorStatus(e))) setStatus("uncertain");
     }
   }
 
@@ -1049,6 +1133,9 @@ function CaseFile({
             </StatusChip>
             <ListCardTag>{categoryLabel(record.ticket.category, desk)}</ListCardTag>
             {record.channel && <Badge>{channelLabel(record.channel, desk)}</Badge>}
+            {historyDenied && (
+              <StatusChip tone="warning">{t("inlineReadonlyChip")}</StatusChip>
+            )}
           </>
         }
         description={
@@ -1092,6 +1179,21 @@ function CaseFile({
         actions={headerActions}
       />
 
+      {historyDenied && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-warning bg-warning-bg px-3.5 py-3 text-body text-warning"
+        >
+          <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-semibold">{t("inlineReadonlyBannerTitle")}</p>
+            <p className="mt-0.5 text-caption text-text-secondary">
+              {t("inlineReadonlyBannerDesc")}
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         {/* Cột trái: lỗi câu hỏi (nếu có) + luồng hội thoại + ô phản hồi công khai */}
         <div className="flex min-w-0 flex-col gap-5">
@@ -1117,74 +1219,103 @@ function CaseFile({
               </h2>
             </div>
 
-            <SupportChatThread
-              messages={chatMessages}
-              className="rounded-none border-0"
-              labels={{
-                logLabel: t("conversation"),
-                emptyTitle: t("emptyConversation"),
-                emptyDescription: undefined,
-                conclusionBadge: t("conclusion"),
-              }}
-              composer={
-                !readonly ? (
-                  <div>
-                    <label htmlFor={replyInputId} className="sr-only">
-                      {t("reply")}
-                    </label>
-                    {/* Một hàng như ứng dụng nhắn tin: ô nhập tự giãn + nút gửi chỉ có biểu tượng (UNI-3185). */}
-                    <div className="flex min-w-0 items-end gap-1 rounded-xl border border-border bg-surface p-1 ps-3 transition-colors duration-(--duration-fast) ease-(--ease-out) focus-within:border-primary-600 motion-reduce:transition-none">
-                      <textarea
-                        ref={replyTextareaRef}
-                        id={replyInputId}
-                        rows={1}
-                        maxLength={8000}
-                        placeholder={t("replyPlaceholder")}
-                        value={reply}
-                        onChange={(e) => {
-                          if (reply !== e.target.value) keys.current.reply = "";
-                          setReply(e.target.value);
-                        }}
-                        onKeyDown={(e) => {
-                          if (
-                            (e.ctrlKey || e.metaKey) &&
-                            e.key === "Enter" &&
-                            !e.nativeEvent.isComposing &&
-                            e.keyCode !== 229
-                          ) {
-                            e.preventDefault();
-                            if (reply.trim() && !pending && !blocked) {
-                              void sendInlineMessage("reply");
+            {messagesDenied ? (
+              <div role="alert" className="flex flex-col items-center gap-2.5 p-6 text-center">
+                <span
+                  aria-hidden
+                  className="inline-flex size-11 items-center justify-center rounded-lg bg-danger-bg text-danger"
+                >
+                  <Lock className="size-5" />
+                </span>
+                <p className="text-caption font-semibold tracking-wider text-danger uppercase">
+                  {tForbidden("eyebrow")}
+                </p>
+                <p className="text-body font-semibold text-text">
+                  {t("inlineMessagesDeniedTitle")}
+                </p>
+                <p className="max-w-prose text-caption text-text-muted">
+                  {t("inlineMessagesDeniedDesc")}
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void readAgain()}
+                >
+                  {t("inlineDeniedReload")}
+                </Button>
+              </div>
+            ) : (
+              <SupportChatThread
+                messages={chatMessages}
+                className="rounded-none border-0"
+                labels={{
+                  logLabel: t("conversation"),
+                  emptyTitle: t("emptyConversation"),
+                  emptyDescription: undefined,
+                  conclusionBadge: t("conclusion"),
+                }}
+                composer={
+                  !readonly ? (
+                    <div>
+                      <label htmlFor={replyInputId} className="sr-only">
+                        {t("reply")}
+                      </label>
+                      <div className="flex min-w-0 items-end gap-1 rounded-xl border border-border bg-surface p-1 ps-3 transition-colors duration-(--duration-fast) ease-(--ease-out) focus-within:border-primary-600 motion-reduce:transition-none">
+                        <textarea
+                          ref={replyTextareaRef}
+                          id={replyInputId}
+                          rows={1}
+                          maxLength={8000}
+                          placeholder={t("replyPlaceholder")}
+                          value={reply}
+                          onChange={(e) => {
+                            if (reply !== e.target.value) keys.current.reply = "";
+                            setReply(e.target.value);
+                          }}
+                          onKeyDown={(e) => {
+                            if (
+                              (e.ctrlKey || e.metaKey) &&
+                              e.key === "Enter" &&
+                              !e.nativeEvent.isComposing &&
+                              e.keyCode !== 229
+                            ) {
+                              e.preventDefault();
+                              if (reply.trim() && !pending && !blocked) {
+                                void sendInlineMessage("reply");
+                              }
                             }
-                          }
-                        }}
-                        className="h-auto min-h-10 max-h-40 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2 text-body text-text placeholder:text-text-placeholder [field-sizing:content] focus:outline-hidden disabled:cursor-not-allowed disabled:text-text-muted"
-                      />
-                      <button
-                        type="button"
-                        aria-label={t("sendReply")}
-                        title={t("sendReply")}
-                        disabled={!reply.trim() || pending || blocked}
-                        aria-busy={pending && activeAction === "reply"}
-                        onClick={() => void sendInlineMessage("reply")}
-                        className={cn(
-                          "inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-primary-text transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-primary-50 disabled:pointer-events-none disabled:text-text-muted disabled:opacity-50 motion-reduce:transition-none",
-                          focusRing,
-                        )}
-                      >
-                        {pending && activeAction === "reply" ? (
-                          <Loader2 aria-hidden className="size-5 animate-spin motion-reduce:animate-none" />
-                        ) : (
-                          <Send aria-hidden className="size-5" />
-                        )}
-                      </button>
+                          }}
+                          className="h-auto min-h-10 max-h-40 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2 text-body text-text placeholder:text-text-placeholder [field-sizing:content] focus:outline-hidden disabled:cursor-not-allowed disabled:text-text-muted"
+                        />
+                        <button
+                          type="button"
+                          aria-label={t("sendReply")}
+                          title={t("sendReply")}
+                          disabled={!reply.trim() || pending || blocked}
+                          aria-busy={pending && activeAction === "reply"}
+                          onClick={() => void sendInlineMessage("reply")}
+                          className={cn(
+                            "inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-primary-text transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-primary-50 disabled:pointer-events-none disabled:text-text-muted disabled:opacity-50 motion-reduce:transition-none",
+                            focusRing,
+                          )}
+                        >
+                          {pending && activeAction === "reply" ? (
+                            <Loader2 aria-hidden className="size-5 animate-spin motion-reduce:animate-none" />
+                          ) : (
+                            <Send aria-hidden className="size-5" />
+                          )}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ) : record.ticket.state === "RESOLVED" ? (
-                  <p className="text-caption text-text-muted">{t("resolvedReadonlyHint")}</p>
-                ) : undefined
-              }
-            />
+                  ) : record.ticket.state === "RESOLVED" ? (
+                    <p className="text-caption text-text-muted">{t("resolvedReadonlyHint")}</p>
+                  ) : historyDenied ? (
+                    <p className="text-caption text-text-muted">{t("inlineReadonlyFoot")}</p>
+                  ) : undefined
+                }
+              />
+            )}
           </Card>
         </div>
 
@@ -1453,9 +1584,43 @@ function CaseFile({
             )}
           </Card>
 
-          {(editable || user?.permissions.includes("AUDIT.VIEW")) && (
+          {(editable || historyDenied || user?.permissions.includes("AUDIT.VIEW")) && (
             <Card padding="md" className="space-y-4">
-              {editable && (
+              {historyDenied ? (
+                <section aria-labelledby="ticket-history-title" className="space-y-3">
+                  <h2 id="ticket-history-title" className="text-title font-semibold text-text">
+                    {t("history")}
+                  </h2>
+                  <div
+                    role="alert"
+                    className="flex flex-col items-center gap-2.5 rounded-lg border border-border bg-subtle/40 p-5 text-center"
+                  >
+                    <span
+                      aria-hidden
+                      className="inline-flex size-11 items-center justify-center rounded-lg bg-danger-bg text-danger"
+                    >
+                      <Lock className="size-5" />
+                    </span>
+                    <p className="text-caption font-semibold tracking-wider text-danger uppercase">
+                      {tForbidden("eyebrow")}
+                    </p>
+                    <h3 className="text-body font-semibold text-text">
+                      {t("inlineHistoryDeniedTitle")}
+                    </h3>
+                    <p className="max-w-prose text-caption text-text-muted">
+                      {t("inlineHistoryDeniedDesc")}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void readAgain()}
+                    >
+                      {t("inlineDeniedReload")}
+                    </Button>
+                  </div>
+                </section>
+              ) : editable ? (
                 <section aria-labelledby="ticket-history-title" className="space-y-3">
                   <h2 id="ticket-history-title" className="text-title font-semibold text-text">
                     {t("history")}
@@ -1537,10 +1702,10 @@ function CaseFile({
                     <p className="text-caption text-text-muted">{t("emptyHistory")}</p>
                   )}
                 </section>
-              )}
+              ) : null}
 
               {user?.permissions.includes("AUDIT.VIEW") && (
-                <div className={cn(editable && "border-t border-border pt-3")}>
+                <div className={cn((editable || historyDenied) && "border-t border-border pt-3")}>
                   <Link
                     className="inline-flex items-center gap-1.5 text-label font-medium text-primary-text hover:underline"
                     href={
@@ -2041,7 +2206,7 @@ function ChannelReceiptDialogBody({
       onOpenChange(false);
       await reload();
     } catch (e) {
-      if (denied(e)) onLost(e);
+      if (isAccessDeniedStatus(getErrorStatus(e))) onLost(e);
       else if (e instanceof api.DeskHttpError && e.status === 409) {
         setErrorKind(e.code === "SUPPORT_INTENT_CONFLICT" ? "duplicate" : "conflict");
       } else setErrorKind("uncertain");
@@ -2304,7 +2469,7 @@ function RefundCorrespondenceDialogBody({
       onOpenChange(false);
       await reload();
     } catch (e) {
-      if (denied(e)) onLost(e);
+      if (isAccessDeniedStatus(getErrorStatus(e))) onLost(e);
       else if (e instanceof api.DeskHttpError && e.status === 409) {
         setErrorKind(e.code === "SUPPORT_INTENT_CONFLICT" ? "duplicate" : "conflict");
       } else setErrorKind("uncertain");
@@ -2474,13 +2639,18 @@ function RefundDeadlines({
 }) {
   const { client, t, user } = desk;
   const [dialogOpen, setDialogOpen] = useState(false);
-  const q = useQuery({
+  const refundSource = useMemo(() => REALTIME_SOURCES.deskRefundClock.source(id), [id]);
+  const q = useGatedQuery({
     ...scopeOptions,
+    source: refundSource,
+    spec: REALTIME_SOURCES.deskRefundClock,
     queryKey: ["desk-refund-clock", user?.realm, user?.id, id],
     queryFn: () => api.getRefundCorrespondenceClock(client(), id),
   });
-  const notice = <Notice desk={desk} error={q.error} reload={() => void q.refetch()} />;
-  if (!q.data || (q.isError && denied(q.error))) return notice;
+  const notice = (
+    <Notice desk={desk} error={q.denied ?? q.error} reload={() => void q.refetch()} />
+  );
+  if (q.denied || !q.data) return notice;
   const clock = q.data;
   const unknown = t("unknown");
   const calendars = Object.entries(clock.calendars ?? {});

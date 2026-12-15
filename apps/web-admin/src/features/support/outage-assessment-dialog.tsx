@@ -24,7 +24,8 @@ import { AlertTriangle, CheckCircle2, ExternalLink, Info } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { formatEventTime } from "@/features/audit/event-time";
-import { denied, type Desk } from "./shared";
+import { getErrorStatus, isAccessDeniedStatus } from "@/lib/api/query-client";
+import type { Desk } from "./shared";
 
 type OutageDecision = NonNullable<
   Awaited<ReturnType<typeof api.assessTicketOutageEntitlement>>["decision"]
@@ -296,7 +297,7 @@ function OutageAssessmentDialogBody({
       void grantsQuery.refetch();
       setErrorKind(null);
     } catch (e) {
-      if (denied(e)) {
+      if (isAccessDeniedStatus(getErrorStatus(e))) {
         onOpenChange(false);
         onLost(e);
       } else {
@@ -333,17 +334,17 @@ function OutageAssessmentDialogBody({
       await reload();
       void grantsQuery.refetch();
     } catch (e) {
-      if (denied(e)) {
+      if (isAccessDeniedStatus(getErrorStatus(e))) {
         onOpenChange(false);
         onLost(e);
-      } else if (e instanceof api.DeskHttpError && e.status === 409) {
+      } else if (getErrorStatus(e) === 409) {
         setErrorKind("conflict");
         setBaseVersion(null);
         try {
           await reload();
           void grantsQuery.refetch();
         } catch (reloadError) {
-          if (denied(reloadError)) {
+          if (isAccessDeniedStatus(getErrorStatus(reloadError))) {
             onOpenChange(false);
             onLost(reloadError);
           }

@@ -1,6 +1,7 @@
 "use client";
 
 import { QueryClientProvider } from "@tanstack/react-query";
+import { openEventStream } from "@thi360/api-client";
 import { notify, Toaster } from "@thi360/ui";
 import {
   clearStaleUnauthorizedMarker,
@@ -8,16 +9,24 @@ import {
   createUnauthorizedRecovery,
   navigateOrReload,
 } from "@thi360/web-kit/client";
+import {
+  createRealtimeHub,
+  RealtimeProvider,
+  type RealtimeHub,
+} from "@thi360/web-kit/realtime";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { apiErrorCode } from "@/features/content/api-error";
 import { clearSessionBestEffort, refreshSession } from "@/features/session/api";
 import { redirectToLogin } from "@/lib/auth-redirect";
+import { createBrowserApiClient } from "@/lib/api/client";
+import { getPrincipalGuard, onAdminPrincipalEpochChange } from "@/lib/api/principal-guard";
 import { createQueryClient, getErrorStatus, subscribeApiErrors } from "@/lib/api/query-client";
 
 export const FORBIDDEN_PATH = "/forbidden";
 const REFRESH_RETRY_KEY = "thi360:403-refresh-url";
+const ADMIN_EVENTS_PATH = "/api/v1/admin/events";
 
 function readRetryMarker(): string | null {
   try {
@@ -35,21 +44,33 @@ function writeRetryMarker(value: string | null): void {
       window.sessionStorage.setItem(REFRESH_RETRY_KEY, value);
     }
   } catch {
-    // ignore storage failures
+    // Ignore storage failures in restricted contexts.
   }
 }
 
-/**
- * TanStack Query kèm xử lý lỗi toàn cục:
- * - 401 → thử `/auth/refresh` một lần (single-flight) rồi tải lại; nếu vẫn 401 → trang đăng nhập
- * - 403 → làm mới `/auth/refresh` một lần rồi điều hướng lại; nếu vẫn 403 thì toast rồi `/forbidden`.
- */
+function createAdminRealtimeHub(): RealtimeHub {
+  const principalGuard = getPrincipalGuard();
+  return createRealtimeHub({
+    open: (signal) =>
+      openEventStream(createBrowserApiClient(), ADMIN_EVENTS_PATH, {
+        signal,
+        guard: principalGuard,
+      }),
+    principal: () => principalGuard.current(),
+    sessionEventId: () => principalGuard.sessionEventId(),
+    epoch: () => principalGuard.epoch(),
+    onEpochChange: (listener) => onAdminPrincipalEpochChange(listener),
+  });
+}
+
 export function QueryProvider({
   children,
   navigate = navigateOrReload,
+  hub: hubProp,
 }: {
   children: ReactNode;
   navigate?: (url: string) => void;
+  hub?: RealtimeHub | null;
 }) {
   const t = useTranslations("errors");
   const commonT = useTranslations("common");
@@ -67,6 +88,7 @@ export function QueryProvider({
       clearStaleUnauthorizedMarker(window.location.href);
     }
   }, [guard, pathname]);
+
   const forbiddenMessage = t("forbiddenToast");
   const [recovery] = useState(() =>
     createUnauthorizedRecovery({
@@ -78,6 +100,39 @@ export function QueryProvider({
     }),
   );
   const [client] = useState(() => createQueryClient());
+  const [managedHub, setManagedHub] = useState<RealtimeHub | null>(null);
+  const [principalMismatch, setPrincipalMismatch] = useState(false);
+  const activeHub = hubProp !== undefined ? hubProp : managedHub;
+  const activeHubRef = useRef<RealtimeHub | null>(activeHub);
+  activeHubRef.current = activeHub;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+
+  useEffect(() => {
+    if (hubProp !== undefined) return;
+    const nextHub = createAdminRealtimeHub();
+    setManagedHub(nextHub);
+    return () => {
+      nextHub.dispose();
+    };
+  }, [hubProp]);
+
+  useEffect(() => {
+    const principalGuard = getPrincipalGuard();
+    let handlingMismatch = false;
+    return principalGuard.onMismatch(() => {
+      if (handlingMismatch) return;
+      handlingMismatch = true;
+      setPrincipalMismatch(true);
+      principalGuard.reset();
+      activeHubRef.current?.notifyLogout();
+      void client.cancelQueries();
+      client.clear();
+      const currentHref = typeof window !== "undefined" ? window.location.href : pathname;
+      navigateRef.current(currentHref);
+      handlingMismatch = false;
+    });
+  }, [client, pathname]);
 
   useEffect(() => {
     return subscribeApiErrors(client, {
@@ -86,10 +141,7 @@ export function QueryProvider({
       },
       onForbidden: (error) => {
         if (!guard.claimForbidden()) return;
-        // G9: `ORIGIN_INVALID` là lỗi cấu hình origin của backend (`THI360_ADMIN_URL`), không phải thiếu quyền —
-        // refresh phiên sẽ lặp lại kết quả; đưa thẳng tới trang 403 có giải thích.
         if (apiErrorCode(error) === "ORIGIN_INVALID") {
-          // Không toast "thiếu quyền": nội dung đó sai với lỗi này; trang 403 nói rõ nguyên nhân.
           router.replace(`${FORBIDDEN_PATH}?reason=origin`);
           return;
         }
@@ -107,9 +159,13 @@ export function QueryProvider({
           .then(() => {
             navigate(currentHref);
           })
-          .catch((error: unknown) => {
+          .catch((refreshError: unknown) => {
             writeRetryMarker(null);
-            if (getErrorStatus(error) === 401) {
+            const refreshStatus = getErrorStatus(refreshError);
+            if (refreshStatus === null || refreshStatus >= 500) {
+              return;
+            }
+            if (refreshStatus === 401) {
               recovery.markSettled();
               redirectToLogin();
               return;
@@ -123,11 +179,13 @@ export function QueryProvider({
 
   return (
     <QueryClientProvider client={client}>
-      {children}
-      <Toaster
-        containerAriaLabel={commonT("notificationsLabel")}
-        closeButtonAriaLabel={commonT("closeToast")}
-      />
+      <RealtimeProvider hub={activeHub}>
+        {principalMismatch ? null : children}
+        <Toaster
+          containerAriaLabel={commonT("notificationsLabel")}
+          closeButtonAriaLabel={commonT("closeToast")}
+        />
+      </RealtimeProvider>
     </QueryClientProvider>
   );
 }
