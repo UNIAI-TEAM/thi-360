@@ -2,6 +2,55 @@
 
 - **UNI-3083** · Làm lại màn báo cáo và thao tác xuất CSV. Đã duyệt trên local; Vitest 20/20.
 
+## Đợt tổng hợp: push, SSE, phạm vi vận hành, chuẩn ảnh, test iOS (UNI-3290, UNI-3292, UNI-3336, UNI-3337, UNI-3339)
+
+[Plan v4](docs/plans/2026-12-14-tong-hop.md), G2 duyệt 14/12/2026. Nhánh `integration/tong-hop`; một PR cuối vào `develop`. Cổng sóng 3 đóng 15/12/2026 ở `1822d8317`: **172/327 điểm**.
+
+| Task | UniAI | Sóng | Điểm | Trạng thái | Phạm vi |
+|---|---|---:|---:|---|---|
+| P1 | UNI-3295 | 1 | 9 | Đã merge |  |
+| P2 | UNI-3296 | 1 | 10 | Đã merge |  |
+| P3 | UNI-3297 | 1 | 5 | Đã merge |  |
+| PD | UNI-3294 | 1 | 4 | Đã merge |  |
+| I0 | UNI-3340 | 2 | 3 | Đã merge | Dựng nhánh tích hợp tổng |
+| A1 | UNI-3346 | 3 | 13 | Đã merge | Ảnh bìa ở máy chủ: chuẩn hóa, giới hạn mới, vị trí hiển thị |
+| A2 | UNI-3347 | 3 | 11 | Đã merge | Ảnh đại diện ở máy chủ: ảnh gốc, vị trí, endpoint mới |
+| A3 | UNI-3348 | 3 | 9 | Đã merge | Ô tải ảnh và trình chỉnh vị trí dùng chung (`packages/ui`) |
+| O1 | UNI-3341 | 3 | 10 | Đã merge | Nhóm hỗ trợ là bản ghi, nhóm tiếp nhận thay cấu hình |
+| O2 | UNI-3342 | 3 | 9 | Đã merge | Quyền `SUPPORT.MANAGE`, quyền mặc định, luật người gán, audit đích người dùng |
+| P4 | UNI-3298 | 3 | 8 | Đã merge | Hàng việc push và worker gửi |
+| P5 | UNI-3299 | 3 | 9 | Đã merge | API admin "Gửi thông báo" |
+| P8 | UNI-3302 | 3 | 4 | Đã merge | Chuông web học viên hiển thị thông báo admin |
+| P9 | UNI-3303 | 3 | 10 | Đã merge | App Android: push FCM |
+| P10 | UNI-3304 | 3 | 9 | Đã merge | App iOS: push APNs |
+| S1 | UNI-3310 | 3 | 12 | Đã merge | Module `realtime` |
+| S3 | UNI-3313 | 3 | 7 | Đã merge | Proxy web, luồng `fetch`, so chủ |
+| S4 | UNI-3314 | 3 | 9 | Đã merge | Bộ phân phối web |
+| SD | UNI-3309 | 3 | 2 | Đã merge | Thiết kế trạng thái từ chối tại chỗ |
+| A4 | UNI-3349 | 4 | 7 | Đang làm | Web admin: ô ảnh bìa bài thi và bộ đề |
+| A5 | UNI-3350 | 4 | 8 | Đang làm | Ảnh đại diện trên web |
+| A6 | UNI-3351 | 4 | 4 | Đang làm | Web học viên: ảnh bìa theo vị trí đã lưu |
+| A7 | UNI-3352 | 4 | 8 | Đang làm | Android: trình chỉnh ảnh đại diện |
+| A8 | UNI-3353 | 4 | 8 | Chưa mở | iOS: trình chỉnh ảnh đại diện |
+| O3 | UNI-3343 | 4 | 10 | Đang làm | API quản trị nhóm, phạm vi người dùng, ô chọn; desk trả tên nhóm |
+| P6 | UNI-3300 | 4 | 8 | Đang làm | Chạy lần gửi |
+| P7 | UNI-3301 | 4 | 7 | Đang review/test | Web admin "Gửi thông báo" và nhãn quyền |
+| S1H | UNI-3310 | 4 | 0 | Đã merge | Sửa bộ quét EmitCatalogScanner (phát sinh, D-31) |
+| S2 | UNI-3312 | 4 | 6 | Đang làm | Header `Thi360-Principal`, read-all có chủ dự kiến |
+| S5 | UNI-3315 | 4 | 9 | Đang review/test | Điểm phát `attempt`, `ai`, chuông |
+| S6 | UNI-3316 | 4 | 8 | Đã merge | Điểm phát hỗ trợ |
+| S7 | UNI-3317 | 4 | 6 | Đã merge | Điểm phát đơn, lô nhập, kiểm đề, nhật ký |
+| S13 | UNI-3311 | 4 | 2 | Đã merge | Hợp đồng hai luồng: OpenAPI, path mobile, fixture `me-events` |
+| X1 | UNI-3339 | 4 | 3 | Đã merge | iOS: hook inspection cho menu tự vẽ (UNI-3339) |
+| O4 | UNI-3344 | 5 | 8 | Chưa mở | Màn "Nhóm hỗ trợ" và thành viên |
+| O5 | UNI-3345 | 5 | 9 | Chưa mở | Phạm vi vận hành ở hồ sơ, tên nhóm thay mã, Lịch sử |
+| S8 | — | 5 | 10 | Chưa mở | Web học viên: nghe tín hiệu, chuông, nguồn phiên |
+| S9 | — | 5 | 13 | Chưa mở | Web admin: nghe tín hiệu, từ chối tại chỗ |
+| S10 | — | 5 | 11 | Chưa mở | Android: kênh SSE |
+| S11 | — | 5 | 11 | Chưa mở | iOS: kênh SSE |
+| S12 | — | 6 | 6 | Chưa mở | Bộ đo, nginx và bằng chứng đủ chặng |
+| QA | UNI-3305,UNI-3323 | 7 | 12 | Chưa mở | Nghiệm thu đợt |
+
 ## Vận hành PBI-24–26 · UNI-3010
 
 06/12: **21/24 task, 111/129 điểm** đã đạt local. Ca duyệt/công bố điểm và ca web → Android với hai tài khoản đạt trên cây ghép với `develop` `ee6b8755`. Còn ROLL với JAR nền chưa sửa, IOS (Mac để sau), và nghiệm thu QA liên nền trên bản cuối. Chỉ chạy CI sau đủ 24 task. Bằng chứng và giới hạn.
