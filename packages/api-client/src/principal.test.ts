@@ -696,4 +696,310 @@ describe("PrincipalGuard", () => {
 
     unsub();
   });
+
+  it("D-55: accepts unbound-sent response on matching first bind(A) whether headers arrive after or body is mid-read", async () => {
+    const encoder = new TextEncoder();
+
+    {
+      const pendingRes = deferred<Response>();
+      const guard = createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      const client = createApiClient("https://app.test", {
+        fetch: async () => pendingRes.promise,
+      });
+      client.use(guard.middleware);
+
+      const req = client.GET("/api/v1/me");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      guard.bind("p-a");
+      expect(guard.epoch()).toBe(1);
+
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          ctl = c;
+        },
+      });
+      pendingRes.resolve(
+        new Response(body, {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            [PRINCIPAL_HEADER_NAME]: "p-a",
+          },
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      ctl.enqueue(encoder.encode('{"id":"u-a-after-bind"}'));
+      ctl.close();
+
+      const result = await req;
+      expect(result.response.status).toBe(200);
+      expect(result.data).toEqual({ id: "u-a-after-bind" });
+      expect(mismatch).not.toHaveBeenCalled();
+    }
+
+    {
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          ctl = c;
+        },
+      });
+      const response = new Response(body, {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          [PRINCIPAL_HEADER_NAME]: "p-a",
+        },
+      });
+      const guard = createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      const client = createApiClient("https://app.test", {
+        fetch: async () => response,
+      });
+      client.use(guard.middleware);
+
+      const req = client.GET("/api/v1/me");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(response.bodyUsed).toBe(true);
+      ctl.enqueue(encoder.encode('{"id":'));
+
+      guard.bind("p-a");
+      expect(guard.epoch()).toBe(1);
+
+      ctl.enqueue(encoder.encode('"u-a-mid-body"}'));
+      ctl.close();
+
+      const result = await req;
+      expect(result.response.status).toBe(200);
+      expect(result.data).toEqual({ id: "u-a-mid-body" });
+      expect(mismatch).not.toHaveBeenCalled();
+    }
+  });
+
+  it("D-55: still rejects unbound-sent responses with mismatched or missing header (both before headers and mid-body)", async () => {
+    const encoder = new TextEncoder();
+
+    for (const headers of [
+      { "content-type": "application/json", [PRINCIPAL_HEADER_NAME]: "p-b" },
+      { "content-type": "application/json" },
+    ]) {
+      const pendingRes = deferred<Response>();
+      const guard = createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      const client = createApiClient("https://app.test", {
+        fetch: async () => pendingRes.promise,
+      });
+      client.use(guard.middleware);
+
+      const req = client.GET("/api/v1/me");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      guard.bind("p-a");
+
+      pendingRes.resolve(new Response(JSON.stringify({ id: "bad" }), { status: 200, headers }));
+      await expect(req).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+      expect(mismatch).not.toHaveBeenCalled();
+    }
+
+    for (const headers of [
+      { "content-type": "application/json", [PRINCIPAL_HEADER_NAME]: "p-b" },
+      { "content-type": "application/json" },
+    ]) {
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          ctl = c;
+        },
+      });
+      const response = new Response(body, { status: 200, headers });
+      const guard = createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      const client = createApiClient("https://app.test", {
+        fetch: async () => response,
+      });
+      client.use(guard.middleware);
+
+      const req = client.GET("/api/v1/me");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(response.bodyUsed).toBe(true);
+
+      guard.bind("p-a");
+      ctl.enqueue(encoder.encode(JSON.stringify({ id: "bad-mid" })));
+      ctl.close();
+
+      await expect(req).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+      expect(mismatch).not.toHaveBeenCalled();
+    }
+  });
+
+  it("D-55: still rejects unbound-sent responses after bind(A)->bind(B) or bind(A)->reset()->bind(A)", async () => {
+    for (const sequence of [
+      (guard: ReturnType<typeof createPrincipalGuard>) => {
+        guard.bind("p-a");
+        guard.bind("p-b");
+      },
+      (guard: ReturnType<typeof createPrincipalGuard>) => {
+        guard.bind("p-a");
+        guard.reset();
+        guard.bind("p-a");
+      },
+    ]) {
+      const pendingRes = deferred<Response>();
+      const guard = createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      const client = createApiClient("https://app.test", {
+        fetch: async () => pendingRes.promise,
+      });
+      client.use(guard.middleware);
+
+      const req = client.GET("/api/v1/me");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      sequence(guard);
+
+      pendingRes.resolve(
+        Response.json({ id: "stale" }, { headers: { [PRINCIPAL_HEADER_NAME]: guard.current()! } }),
+      );
+      await expect(req).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+      expect(mismatch).not.toHaveBeenCalled();
+    }
+  });
+
+  it("D-55: aborts an adopted first-bind response body on subsequent bind(B) or reset()", async () => {
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+
+    for (const nextAction of ["bind-b", "reset"] as const) {
+      for (const mode of ["headers-after-bind", "mid-body-at-bind"] as const) {
+        const pendingRes = deferred<Response>();
+        let ctl!: ReadableStreamDefaultController<Uint8Array>;
+        const body = new ReadableStream<Uint8Array>({
+          start(c) {
+            ctl = c;
+          },
+        });
+        const response = new Response(body, {
+          status: 200,
+          headers: {
+            "content-type": "text/plain",
+            [PRINCIPAL_HEADER_NAME]: "p-a",
+          },
+        });
+        const guard = createPrincipalGuard();
+        const client = createApiClient("https://app.test", {
+          fetch: async () => (mode === "headers-after-bind" ? pendingRes.promise : response),
+        });
+        client.use(guard.middleware);
+
+        const req = client.GET("/api/v1/me", { parseAs: "stream" });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        let reader: ReadableStreamDefaultReader<Uint8Array>;
+        if (mode === "headers-after-bind") {
+          guard.bind("p-a");
+          pendingRes.resolve(response);
+          const opened = await req;
+          reader = opened.response.body!.getReader();
+        } else {
+          const opened = await req;
+          reader = opened.response.body!.getReader();
+          ctl.enqueue(encoder.encode("part1:"));
+          const firstChunk = await reader.read();
+          expect(firstChunk.done).toBe(false);
+          expect(decoder.decode(firstChunk.value)).toBe("part1:");
+          guard.bind("p-a");
+        }
+
+        // Body is still readable after first bind(A)
+        ctl.enqueue(encoder.encode("alive:"));
+        const chunkAfterFirstBind = await reader.read();
+        expect(chunkAfterFirstBind.done).toBe(false);
+        expect(decoder.decode(chunkAfterFirstBind.value)).toBe("alive:");
+
+        // Subsequent bind(B) or reset() must abort the adopted stream
+        const nextRead = reader.read();
+        if (nextAction === "bind-b") {
+          guard.bind("p-b");
+        } else {
+          guard.reset();
+        }
+
+        ctl.enqueue(encoder.encode("too-late"));
+        ctl.close();
+
+        await expect(nextRead).rejects.toMatchObject({
+          name: "PrincipalMismatchError",
+          reason: "stale-epoch",
+        });
+      }
+    }
+  });
+
+  it("D-55: accepts unbound-sent response after reset() when bind(A) matches header A", async () => {
+    const encoder = new TextEncoder();
+
+    for (const mode of ["headers-after-bind", "mid-body-at-bind"] as const) {
+      const pendingRes = deferred<Response>();
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          ctl = c;
+        },
+      });
+      const response = new Response(body, {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          [PRINCIPAL_HEADER_NAME]: "p-a",
+        },
+      });
+      const guard = createPrincipalGuard();
+      guard.bind("p-old");
+      guard.reset();
+      expect(guard.current()).toBeNull();
+      const epochAfterReset = guard.epoch();
+
+      const client = createApiClient("https://app.test", {
+        fetch: async () => (mode === "headers-after-bind" ? pendingRes.promise : response),
+      });
+      client.use(guard.middleware);
+
+      const req = client.GET("/api/v1/me");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      if (mode === "headers-after-bind") {
+        guard.bind("p-a");
+        expect(guard.epoch()).toBe(epochAfterReset + 1);
+        pendingRes.resolve(response);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      } else {
+        expect(response.bodyUsed).toBe(true);
+        ctl.enqueue(encoder.encode('{"id":'));
+        guard.bind("p-a");
+        expect(guard.epoch()).toBe(epochAfterReset + 1);
+      }
+
+      ctl.enqueue(encoder.encode(mode === "headers-after-bind" ? '{"id":"after-reset"}' : '"after-reset"}'));
+      ctl.close();
+
+      const result = await req;
+      expect(result.response.status).toBe(200);
+      expect(result.data).toEqual({ id: "after-reset" });
+    }
+  });
 });
