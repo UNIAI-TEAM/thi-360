@@ -16902,6 +16902,7 @@ export interface components {
             nameVi?: string;
         };
         SupportGroupVersionRequest: {
+            reason?: string;
             /** Format: int32 */
             version: number;
         };

@@ -1,5 +1,12 @@
+import { normalizeFocus, type FocusPoint } from "@thi360/ui";
 import { z } from "zod";
 import type { ListingTerms, UpdateListingRequest } from "./types";
+
+export function sameCoverFocus(a: FocusPoint | null, b: FocusPoint | null): boolean {
+  const left = normalizeFocus(a);
+  const right = normalizeFocus(b);
+  return left.x === right.x && left.y === right.y;
+}
 
 export const LISTING_LIMITS = {
   summary: 300,
@@ -52,9 +59,14 @@ export function integerOf(digits: string): number | null {
 }
 
 /** Các điều khoản bán đang nhập, để vẽ thẻ xem trước và so với bản đang bán. */
-export function termsOfValues(values: ListingFormValues, coverAssetId: string | null): ListingTerms {
+export function termsOfValues(
+  values: ListingFormValues,
+  coverAssetId: string | null,
+  coverFocus: FocusPoint | null = null,
+): ListingTerms {
   return {
     coverAssetId,
+    coverFocus: coverAssetId ? coverFocus : null,
     summary: values.summary.trim(),
     description: values.description.trim(),
     objectives: values.objectives.trim(),
@@ -71,8 +83,9 @@ export function toListingRequest(
   values: ListingFormValues,
   coverAssetId: string | null,
   expectedRevision: number,
+  coverFocus: FocusPoint | null = null,
 ): UpdateListingRequest {
-  return { ...termsOfValues(values, coverAssetId), expectedRevision };
+  return { ...termsOfValues(values, coverAssetId, coverFocus), expectedRevision };
 }
 
 /** Chữ lỗi của từng ô, đã dịch (`exams.listing.validation`). */
@@ -140,7 +153,9 @@ export function differingTerms(working: ListingTerms, published: ListingTerms): 
     summary: working.summary.trim() !== published.summary.trim(),
     objectives: working.objectives.trim() !== published.objectives.trim(),
     audience: working.audience.trim() !== published.audience.trim(),
-    coverAssetId: working.coverAssetId !== published.coverAssetId,
+    coverAssetId:
+      working.coverAssetId !== published.coverAssetId ||
+      (working.coverAssetId !== null && !sameCoverFocus(working.coverFocus, published.coverFocus)),
   };
   return LISTING_TERM_FIELDS.filter((field) => differs[field]);
 }

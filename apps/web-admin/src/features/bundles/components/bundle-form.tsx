@@ -53,7 +53,7 @@ import {
 } from "react";
 import { Controller, type FieldErrors, useForm, useWatch } from "react-hook-form";
 
-import { COVER_IMAGE_MAX_BYTES } from "@/features/exams/create-exam-schema";
+import { sameCoverFocus } from "@/features/exams/listing/form";
 import { ListingCover, useCoverFieldState, type CoverValue } from "@/features/exams/listing/listing-cover";
 
 import {
@@ -236,10 +236,26 @@ export function BundleForm({
 
   const initialCover: CoverValue | null =
     initialDetail?.coverAssetId && initialDetail.coverUrl
-      ? { assetId: initialDetail.coverAssetId, url: initialDetail.coverUrl }
+      ? {
+          assetId: initialDetail.coverAssetId,
+          url: initialDetail.coverUrl,
+          focus: initialDetail.coverFocus
+            ? { x: initialDetail.coverFocus.x, y: initialDetail.coverFocus.y }
+            : null,
+        }
       : null;
   const coverField = useCoverFieldState(initialCover, uploadCoverMutation, (next) => {
-    setValue("coverAssetId", next?.assetId ?? null, { shouldDirty: true });
+    const nextAssetId = next?.assetId ?? null;
+    const initialAssetId = initialCover?.assetId ?? null;
+    const initialFocus = initialCover?.focus ?? null;
+    const nextFocus =
+      nextAssetId === null
+        ? null
+        : nextAssetId === initialAssetId && sameCoverFocus(next?.focus ?? null, initialFocus)
+          ? initialFocus
+          : (next?.focus ?? null);
+    setValue("coverAssetId", nextAssetId, { shouldDirty: true });
+    setValue("coverFocus", nextFocus, { shouldDirty: true });
   });
 
   const [submitError, setSubmitError] = useState<unknown>(null);
@@ -986,7 +1002,7 @@ export function BundleForm({
               fallbackLabel={values.code.trim() || t("form.cover.fallbackLabel")}
               readOnly={isReadOnly}
               alt={t("form.cover.alt")}
-              hint={t("form.cover.hint", { max: COVER_IMAGE_MAX_BYTES / (1024 * 1024) })}
+              hintNote={t("form.cover.hintNote")}
             />
 
             <FormField

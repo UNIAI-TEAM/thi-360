@@ -24419,6 +24419,9 @@
       },
       "SupportGroupVersionRequest" : {
         "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
           "version" : {
             "format" : "int32",
             "type" : "integer"

@@ -112,7 +112,7 @@ class TransferTargetsIT extends AbstractKeycloakIntegrationTest {
         var beforeIncident = readJson(get(SUPPORT_BASE + "/incidents/queues").cookie(staffP.cookie()));
         assertThat(idsOf(beforeIncident, "queueId")).contains(intakeId.toString(), payGroup.id().toString());
 
-        SupportGroupRecord suspended = groupAdmin.suspend(payGroup.id(), payGroup.version());
+        SupportGroupRecord suspended = groupAdmin.suspend(payGroup.id(), payGroup.version(), null);
 
         assertThat(idsOf(readJson(get(SUPPORT_BASE + "/tickets/" + intakeTicket + "/transfer-queues").cookie(staffP.cookie())), "queueId"))
                 .doesNotContain(payGroup.id().toString());
@@ -123,7 +123,7 @@ class TransferTargetsIT extends AbstractKeycloakIntegrationTest {
         assertThat(idsOf(readJson(get("/api/v1/admin/users/" + targetUser + "/ops-scope/grantable-groups").cookie(platform)), "id"))
                 .doesNotContain(payGroup.id().toString());
 
-        groupAdmin.reopen(suspended.id(), suspended.version());
+        groupAdmin.reopen(suspended.id(), suspended.version(), null);
 
         assertThat(idsOf(readJson(get(SUPPORT_BASE + "/tickets/" + intakeTicket + "/transfer-queues").cookie(staffP.cookie())), "queueId"))
                 .contains(payGroup.id().toString());

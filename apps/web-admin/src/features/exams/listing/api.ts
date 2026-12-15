@@ -1,4 +1,5 @@
 import type { components } from "@thi360/api-client";
+import type { FocusPoint } from "@thi360/ui";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { mapListingCheckIssues, toExamsApiError } from "../review-api";
 import type { ExamListing, ListingTerms, UpdateListingRequest, UploadedCover } from "./types";
@@ -6,9 +7,16 @@ import type { ExamListing, ListingTerms, UpdateListingRequest, UploadedCover } f
 type ApiListing = components["schemas"]["ExamListing"];
 type ApiListingSale = components["schemas"]["ExamListingSale"];
 
+function focusOf(focus: ApiListing["coverFocus"]): FocusPoint | null {
+  if (!focus || typeof focus.x !== "number" || typeof focus.y !== "number") return null;
+  return { x: focus.x, y: focus.y };
+}
+
 function termsOf(source: ApiListing | ApiListingSale): ListingTerms {
+  const coverAssetId = source.coverAssetId ?? null;
   return {
-    coverAssetId: source.coverAssetId ?? null,
+    coverAssetId,
+    coverFocus: coverAssetId ? focusOf(source.coverFocus) : null,
     summary: source.summary ?? "",
     description: source.description ?? "",
     objectives: source.objectives ?? "",
@@ -58,6 +66,7 @@ export async function updateExamListing(examId: string, request: UpdateListingRe
     body: {
       expectedRevision: request.expectedRevision,
       coverAssetId: request.coverAssetId ?? undefined,
+      coverFocus: request.coverAssetId ? request.coverFocus : null,
       summary: request.summary,
       description: request.description,
       objectives: request.objectives,

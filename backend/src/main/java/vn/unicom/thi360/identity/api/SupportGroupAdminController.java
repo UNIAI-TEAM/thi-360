@@ -82,7 +82,7 @@ public class SupportGroupAdminController {
     public SupportGroupView suspendSupportGroup(
             @PathVariable UUID id, @Valid @RequestBody SupportGroupVersionRequest request) {
         var session = requireLiveManage();
-        SupportGroupRecord updated = administration.suspend(id, request.version());
+        SupportGroupRecord updated = administration.suspend(id, request.version(), request.reason());
         return queries.findSupportGroupView(session, updated.id());
     }
 
@@ -92,7 +92,7 @@ public class SupportGroupAdminController {
     public SupportGroupView reopenSupportGroup(
             @PathVariable UUID id, @Valid @RequestBody SupportGroupVersionRequest request) {
         var session = requireLiveManage();
-        SupportGroupRecord updated = administration.reopen(id, request.version());
+        SupportGroupRecord updated = administration.reopen(id, request.version(), request.reason());
         return queries.findSupportGroupView(session, updated.id());
     }
 
@@ -102,7 +102,7 @@ public class SupportGroupAdminController {
     public SupportGroupView makeIntakeSupportGroup(
             @PathVariable UUID id, @Valid @RequestBody SupportGroupVersionRequest request) {
         var session = requireLiveManage();
-        SupportGroupRecord updated = administration.makeIntake(id, request.version());
+        SupportGroupRecord updated = administration.makeIntake(id, request.version(), request.reason());
         return queries.findSupportGroupView(session, updated.id());
     }
 

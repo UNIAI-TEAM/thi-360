@@ -56,8 +56,27 @@ describe("Announcement create & idempotent retry flow (AC-2: ĐT 35, ĐT 38)", (
     await user.click(screen.getByRole("button", { name: "Tạo thông báo" }));
 
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("1.240 học viên")).toBeInTheDocument();
-    expect(within(dialog).getByText("Gửi ngay")).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleDescription(
+      "Kiểm tra số người nhận dự kiến và thời điểm gửi trước khi xác nhận.",
+    );
+    const header = within(dialog).getByRole("heading", { name: "Xác nhận tạo thông báo" }).parentElement;
+    const summary = dialog.querySelector("dl");
+    expect(summary).not.toBeNull();
+    expect(header).not.toContainElement(summary);
+    expect(summary!.closest("p")).toBeNull();
+    expect(within(summary!).getByText("Tiêu đề")).toBeInTheDocument();
+    expect(within(summary!).getByText("Lịch mở đề thi thử ĐGNL HSA đợt 2")).toBeInTheDocument();
+    expect(within(summary!).getByText("Nhóm người nhận")).toBeInTheDocument();
+    expect(within(summary!).getByText("Tất cả học viên")).toBeInTheDocument();
+    expect(within(summary!).getByText("Người nhận dự kiến")).toBeInTheDocument();
+    expect(within(summary!).getByText("1.240 học viên")).toBeInTheDocument();
+    expect(within(summary!).getByText("Thời điểm gửi")).toBeInTheDocument();
+    expect(within(summary!).getByText("Gửi ngay")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Số người nhận được chốt khi gửi. Học viên không dùng ứng dụng vẫn nhận tin trên web.",
+      ),
+    ).toBeInTheDocument();
     expect(dialog.querySelector("p div")).toBeNull();
     expect(confirmSpy).not.toHaveBeenCalled();
 

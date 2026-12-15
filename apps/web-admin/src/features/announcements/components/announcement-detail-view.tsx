@@ -431,7 +431,8 @@ export function AnnouncementDetailView({ announcementId }: { announcementId: str
           }
         }}
         title={t("cancelDialog.title")}
-        description={cancelTarget ? <AnnouncementCancelSummary detail={cancelTarget} /> : ""}
+        description={t("cancelDialog.description")}
+        details={cancelTarget ? <AnnouncementCancelSummary detail={cancelTarget} /> : undefined}
         confirmLabel={t("cancelDialog.confirm")}
         cancelLabel={t("actions.keepScheduled")}
         tone="danger"
