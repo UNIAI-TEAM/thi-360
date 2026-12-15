@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { RolesTab } from "@/features/rbac/components/roles-tab";
 import {
+  KNOWN_OBJECT_CODES,
   KNOWN_PERMISSION_CODES,
   resolveObjectName,
   resolvePermissionName,
@@ -410,6 +411,98 @@ describe("Phân quyền màn Nhóm hỗ trợ và nhãn RBAC (AC-3)", () => {
     await waitFor(() => expect(apiUpdatePerms).toHaveBeenCalledTimes(1));
     expect(apiUpdatePerms.mock.calls[0]?.[1].permissionCodes).toEqual(
       expect.arrayContaining(["SUPPORT.VIEW", "SUPPORT.MODIFY", "SUPPORT.MANAGE", "AUDIT.VIEW"]),
+    );
+  });
+
+  it("UNI-3375: nhãn/mô tả REPORT.MANAGE, SUPPORT.MANAGE và footerReadOnly khớp quy tắc quản lý mọi nhóm", async () => {
+    const tVi = (key: string) => getMessagePath(viMessages.rbac as Record<string, unknown>, key);
+    const tEn = (key: string) => getMessagePath(enMessages.rbac as Record<string, unknown>, key);
+
+    expect(KNOWN_OBJECT_CODES).toContain("REPORT");
+    expect(KNOWN_PERMISSION_CODES).toContain("REPORT.VIEW");
+    expect(KNOWN_PERMISSION_CODES).toContain("REPORT.EXPORT");
+    expect(KNOWN_PERMISSION_CODES).toContain("REPORT.MANAGE");
+
+    expect(resolveObjectName(tVi, "REPORT")).toBe("Báo cáo");
+    expect(resolveObjectName(tEn, "REPORT")).toBe("Reports");
+    expect(resolvePermissionName(tVi, "REPORT.MANAGE")).toBe("Quản lý nhóm báo cáo");
+    expect(resolvePermissionName(tEn, "REPORT.MANAGE")).toBe("Manage report groups");
+    expect(resolvePermissionShortName(tVi, "REPORT.MANAGE")).toBe("Quản lý nhóm báo cáo");
+    expect(resolvePermissionShortName(tEn, "REPORT.MANAGE")).toBe("Manage report groups");
+
+    expect(viMessages.rbac.permissions.SUPPORT_MANAGE.description).toContain("thêm và gỡ thành viên");
+    expect(enMessages.rbac.permissions.SUPPORT_MANAGE.description).toContain("add, or remove members");
+
+    expect(viMessages.supportGroups.detail.footerReadOnly).not.toContain("được giao nhóm này");
+    expect(enMessages.supportGroups.detail.footerReadOnly).not.toContain("access to this team");
+
+    const user = userEvent.setup();
+    const roleSummary: RoleSummaryResponse = {
+      id: "role-report-mgr",
+      code: "REPORT_MGR",
+      name: "Quản lý báo cáo",
+      description: "Phụ trách báo cáo",
+      access: "MANAGE",
+      status: "ACTIVE",
+      system: false,
+      permissionCount: 3,
+      userCount: 1,
+      version: 1,
+      createdAt: "2026-12-15T00:00:00Z",
+      updatedAt: "2026-12-15T00:00:00Z",
+    };
+    const roleDetail: RoleDetailResponse = {
+      ...roleSummary,
+      permissionCodes: ["REPORT.VIEW", "REPORT.EXPORT", "REPORT.MANAGE"],
+    };
+    const fallbackSession: Session = {
+      id: "role-editor-report",
+      username: "role_editor_report",
+      fullName: "Quản trị vai trò",
+      realm: "APP",
+      access: "MANAGE",
+      homeUrl: "http://localhost:3001",
+      permissions: ["ROLE.VIEW", "ROLE.MODIFY"],
+    };
+    const fallbackUpdatePerms = vi.fn(async (_id: string, payload: { permissionCodes: string[] }) => ({
+      ...roleDetail,
+      permissionCodes: payload.permissionCodes,
+      version: roleDetail.version + 1,
+    }));
+
+    renderWithProviders(
+      <SessionProvider loadSession={async () => fallbackSession}>
+        <RolesTab
+          listRoles={async () => ({
+            items: [roleSummary],
+            page: 0,
+            size: 20,
+            totalItems: 1,
+            totalPages: 1,
+          })}
+          listPermissions={vi.fn(async () => [])}
+          roleDialogApi={{
+            getRole: async () => roleDetail,
+            updateRole: async () => roleDetail,
+            updateRolePermissions: fallbackUpdatePerms,
+          }}
+        />
+      </SessionProvider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Sửa vai trò Quản lý báo cáo" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("checkbox", { name: "Cấp đối tượng Báo cáo" })).toBeChecked();
+    const reportManageCheckbox = within(dialog).getByRole("checkbox", { name: "Quản lý nhóm báo cáo" });
+    expect(reportManageCheckbox).toBeEnabled();
+    expect(reportManageCheckbox).toBeChecked();
+
+    await user.click(within(dialog).getByRole("checkbox", { name: "Cấp đối tượng Nhật ký" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu vai trò" }));
+
+    await waitFor(() => expect(fallbackUpdatePerms).toHaveBeenCalledTimes(1));
+    expect(fallbackUpdatePerms.mock.calls[0]?.[1].permissionCodes).toEqual(
+      expect.arrayContaining(["REPORT.VIEW", "REPORT.EXPORT", "REPORT.MANAGE", "AUDIT.VIEW"]),
     );
   });
 });

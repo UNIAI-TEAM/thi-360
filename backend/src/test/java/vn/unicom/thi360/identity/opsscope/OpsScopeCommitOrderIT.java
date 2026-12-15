@@ -119,6 +119,81 @@ class OpsScopeCommitOrderIT extends OpsScopeTestSupport {
     }
 
     @ParameterizedTest
+    @CsvSource({
+        "SUPPORT.MANAGE,QUEUE,true",
+        "SUPPORT.MANAGE,QUEUE,false",
+        "REPORT.MANAGE,METRIC,true",
+        "REPORT.MANAGE,METRIC,false"
+    })
+    void managePermissionRevocationSerializesWithGrant(
+            String managePermission, String kind, boolean revokeCommitsFirst) throws Exception {
+        UUID groupId = createSupportGroup("Nhóm đồng thời quyền quản lý", "Concurrent manage team", true);
+        UUID targetB = insertAppUser(2, false);
+
+        boolean isQueue = "QUEUE".equals(kind);
+        StaffUser actorS = createStaff(
+                Permissions.USER_ASSIGN,
+                isQueue ? Permissions.SUPPORT_VIEW : Permissions.REPORT_VIEW,
+                managePermission);
+        String groupKey = isQueue ? groupId.toString() : MetricGroup.COMMERCE.name();
+        ScopeKey key = isQueue ? new QueueScope(groupId) : new MetricScope(MetricGroup.COMMERCE);
+
+        Runnable revokeManage = () -> assertThat(jdbc.update("""
+                DELETE FROM identity.role_permission
+                WHERE role_id = ?
+                  AND permission_id = (SELECT id FROM identity.permission WHERE code = ?)
+                """, actorS.roleId(), managePermission)).isOne();
+
+        long versionBefore = scopeVersion(targetB);
+        var peerPid = new CompletableFuture<Integer>();
+
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var peerResult = tx.execute(status -> {
+                int leaderPid = pgBackendPid();
+                if (revokeCommitsFirst) {
+                    revokeManage.run();
+                } else {
+                    assertThat(scopeAdmin.grant(actorS.actorRef(), targetB, key, "Cấp trước khi mất quyền quản lý"))
+                            .isEqualTo(ScopeChange.CHANGED);
+                }
+
+                var future = CompletableFuture.supplyAsync(() -> {
+                    try {
+                        tx.executeWithoutResult(other -> {
+                            peerPid.complete(pgBackendPid());
+                            if (revokeCommitsFirst) {
+                                scopeAdmin.grant(actorS.actorRef(), targetB, key, "Cấp sau khi mất quyền quản lý");
+                            } else {
+                                revokeManage.run();
+                            }
+                        });
+                        return "COMMITTED";
+                    } catch (ForbiddenException denied) {
+                        return "FORBIDDEN";
+                    }
+                }, pool);
+
+                awaitBlocking(leaderPid, peerPid);
+                return future;
+            });
+
+            if (revokeCommitsFirst) {
+                assertThat(peerResult.get(15, SECONDS)).isEqualTo("FORBIDDEN");
+                assertThat(hasGrant(targetB, kind, groupKey)).isFalse();
+                assertThat(scopeVersion(targetB)).isEqualTo(versionBefore);
+                assertThat(auditCountForTarget(targetB)).isZero();
+            } else {
+                assertThat(peerResult.get(15, SECONDS)).isEqualTo("COMMITTED");
+                assertThat(hasGrant(targetB, kind, groupKey)).isTrue();
+                assertThat(scopeVersion(targetB)).isEqualTo(versionBefore + 1);
+                assertThat(auditCountForTarget(targetB)).isEqualTo(1);
+                assertThatThrownBy(() -> scopeAdmin.revoke(actorS.actorRef(), targetB, key, "Sau khi mất quyền quản lý"))
+                        .isInstanceOf(ForbiddenException.class);
+            }
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"APP", "MASTER"})
     void concurrentGroupSuspendCommitsBeforeGrantYields409WithoutSideEffects(String actorKind) throws Exception {
         SupportGroupRecord group = createSupportGroupRecord("Nhóm sắp tạm ngưng", "Soon suspended team", true);

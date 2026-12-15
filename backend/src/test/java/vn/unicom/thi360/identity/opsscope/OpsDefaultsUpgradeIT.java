@@ -175,6 +175,40 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
         }
     }
 
+    @Test
+    void reportManageDefaultsOnlyToSystemAdminAndSurvivesManualRemoval() {
+        UUID systemAdminId = roleId("system_admin");
+        try {
+            PermissionEntity reportManage = permissionRepository.findByCode(Permissions.REPORT_MANAGE).orElseThrow();
+            assertThat(reportManage.getBitIndex()).isEqualTo(Permission.REPORT_MANAGE.bitIndex());
+            assertThat(codesOfRole("system_admin")).contains(Permissions.REPORT_MANAGE);
+            assertThat(codesOfRole("operations")).doesNotContain(Permissions.REPORT_MANAGE);
+            assertThat(codesOfRole("content_admin")).doesNotContain(Permissions.REPORT_MANAGE);
+            assertThat(codesOfRole("grader")).doesNotContain(Permissions.REPORT_MANAGE);
+            assertThat(codesOfRole("student")).isEmpty();
+
+            removeGrants(systemAdminId, Permissions.REPORT_MANAGE);
+            catalogSync.sync();
+            assertThat(codesOfRole("system_admin")).doesNotContain(Permissions.REPORT_MANAGE);
+
+            jdbc.update("""
+                    DELETE FROM identity.user_permission
+                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code = ?)
+                    """, Permissions.REPORT_MANAGE);
+            jdbc.update("""
+                    DELETE FROM identity.role_permission
+                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code = ?)
+                    """, Permissions.REPORT_MANAGE);
+            jdbc.update("DELETE FROM identity.permission WHERE code = ?", Permissions.REPORT_MANAGE);
+
+            catalogSync.sync();
+            assertThat(codesOfRole("system_admin")).contains(Permissions.REPORT_MANAGE);
+            assertThat(codesOfRole("operations")).doesNotContain(Permissions.REPORT_MANAGE);
+        } finally {
+            restoreGrants(systemAdminId, Permissions.REPORT_MANAGE);
+        }
+    }
+
     private UUID roleId(String codeNormalized) {
         Role role = roleRepository.findByCodeNormalized(codeNormalized).orElseThrow();
         return role.getId();

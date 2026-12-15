@@ -414,6 +414,70 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
     }
 
     @Test
+    void supportManageWithAssignAndViewManagesMembersOfNewlyCreatedGroupWithoutMembership() throws Exception {
+        String tag = shortId();
+        UUID targetB = insertAppUser("Nguyễn B " + tag, "nguyenb." + tag, "nguyenb." + tag + "@example.com", 2, false);
+        StaffAccount sysAdmin = createStaffWithSystemRole("system_admin");
+        jdbc.update("UPDATE identity.user_account SET full_name = ? WHERE id = ?", "Quản trị S " + tag, sysAdmin.id());
+
+        var createdBody = mockMvc.perform(writePost(
+                        BASE,
+                        sysAdmin.auth(),
+                        Map.of("nameVi", "Nhóm mới sysadmin " + tag, "nameEn", "SysAdmin new team " + tag)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.canManageMembers").value(true))
+                .andReturn().getResponse().getContentAsByteArray();
+        UUID newGroupId = UUID.fromString(mapper.readTree(createdBody).required("id").asText());
+
+        mockMvc.perform(get(BASE + "/" + newGroupId).cookie(sysAdmin.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canManageMembers").value(true));
+
+        var candidates = mapper.readTree(mockMvc.perform(get(BASE + "/" + newGroupId + "/member-candidates")
+                        .param("q", tag)
+                        .cookie(sysAdmin.cookie()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray());
+        assertThat(findByField(candidates, "userId", targetB.toString())).isNotNull();
+        assertThat(findByField(candidates, "userId", sysAdmin.id().toString())).isNull();
+
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB + "/ops-scope/grants",
+                        sysAdmin.auth(),
+                        Map.of("kind", "QUEUE", "groupId", newGroupId.toString(), "reason", "SysAdmin thêm B")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changed").value(true));
+
+        assertMembershipMatchesOpsScope(sysAdmin.cookie(), sysAdmin.cookie(), newGroupId, targetB, true);
+
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB + "/ops-scope/revocations",
+                        sysAdmin.auth(),
+                        Map.of("kind", "QUEUE", "groupId", newGroupId.toString(), "reason", "SysAdmin gỡ B")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changed").value(true));
+
+        assertMembershipMatchesOpsScope(sysAdmin.cookie(), sysAdmin.cookie(), newGroupId, targetB, false);
+
+        flushOutbox();
+        assertThat(loadScopeAudits(sysAdmin.id(), targetB)).containsExactly(
+                new ScopeAuditRow("OPS_SCOPE_GRANT", "SysAdmin thêm B", newGroupId.toString(), null, 1),
+                new ScopeAuditRow("OPS_SCOPE_REVOKE", "SysAdmin gỡ B", newGroupId.toString(), newGroupId.toString(), 1));
+
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + sysAdmin.id() + "/ops-scope/grants",
+                        sysAdmin.auth(),
+                        Map.of("kind", "QUEUE", "groupId", newGroupId.toString(), "reason", "Tự thêm mình")))
+                .andExpect(status().isForbidden());
+
+        StaffAccount assignerNoManage = createStaff("USER.ASSIGN", "SUPPORT.VIEW");
+        mockMvc.perform(get(BASE + "/" + newGroupId + "/member-candidates").cookie(assignerNoManage.cookie()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(BASE + "/" + UUID.randomUUID() + "/member-candidates").cookie(assignerNoManage.cookie()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void lifecycleActionsRecordTrimmedReasonInAuditAndAuditApi() throws Exception {
         AuthSession platform = loginPlatformAdmin();
         SupportGroupRecord group = createGroup("Nhóm lý do", "Reason team");
@@ -863,6 +927,28 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                     """, roleId, code);
             assertThat(added).isOne();
         }
+        var response = mockMvc.perform(post("/api/v1/auth/login")
+                        .header(ClientIpResolver.X_FORWARDED_FOR, freshIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"" + username + "\",\"password\":\"Valid@1234\"}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        return new StaffAccount(userId, username, extractAuthSession(response));
+    }
+
+    private StaffAccount createStaffWithSystemRole(String normalizedRoleCode) throws Exception {
+        String suffix = shortId();
+        String username = "sgapi.sys." + suffix;
+        UUID userId = keycloak.createUser(new KeycloakIdentityClient.CreateUserCommand(
+                username, null, "SG", "SysAdmin", "Valid@1234", true, false, true));
+        jdbc.update("""
+                INSERT INTO identity.user_account (id, code, username, username_normalized, full_name, source, status)
+                VALUES (?, ?, ?, ?, 'SG SysAdmin', 1, 2)
+                """, userId, "SGS-" + suffix, username, username.toLowerCase(Locale.ROOT));
+        UUID roleId = jdbc.queryForObject(
+                "SELECT id FROM identity.role WHERE code_normalized = ?", UUID.class, normalizedRoleCode);
+        jdbc.update("INSERT INTO identity.user_role (user_id, role_id) VALUES (?, ?)", userId, roleId);
         var response = mockMvc.perform(post("/api/v1/auth/login")
                         .header(ClientIpResolver.X_FORWARDED_FOR, freshIp())
                         .contentType(MediaType.APPLICATION_JSON)
