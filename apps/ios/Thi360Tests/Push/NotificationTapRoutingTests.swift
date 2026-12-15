@@ -101,6 +101,28 @@ final class NotificationTapRoutingTests: XCTestCase {
         onOpenAnnouncementDetail: @escaping @MainActor (AnnouncementNotificationData) -> Void,
         onOpenUnavailableNotificationsList: @escaping @MainActor () -> Void
     ) -> (PushRuntime, PushNotificationTapCoordinator) {
+        makeBoundPipeline(
+            sessionStore: sessionStore,
+            router: router,
+            repositoryProvider: { repo },
+            bellModelProvider: { bell },
+            runtime: runtime,
+            onOpenAttemptResult: onOpenAttemptResult,
+            onOpenAnnouncementDetail: onOpenAnnouncementDetail,
+            onOpenUnavailableNotificationsList: onOpenUnavailableNotificationsList
+        )
+    }
+
+    private func makeBoundPipeline(
+        sessionStore: SessionStore,
+        router: AppRouter,
+        repositoryProvider: @escaping @MainActor () -> NotificationsRepository?,
+        bellModelProvider: @escaping @MainActor () -> NotificationBellModel?,
+        runtime: PushRuntime? = nil,
+        onOpenAttemptResult: @escaping @MainActor (String) -> Void,
+        onOpenAnnouncementDetail: @escaping @MainActor (AnnouncementNotificationData) -> Void,
+        onOpenUnavailableNotificationsList: @escaping @MainActor () -> Void
+    ) -> (PushRuntime, PushNotificationTapCoordinator) {
         let runtime = runtime ?? PushRuntime()
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("thi360-tap-pipe-\(UUID().uuidString)", isDirectory: true)
@@ -117,8 +139,8 @@ final class NotificationTapRoutingTests: XCTestCase {
             apsEnvironmentReader: apsReader
         )
         let tapCoordinator = PushNotificationTapCoordinator(
-            repositoryProvider: { repo },
-            bellModelProvider: { bell },
+            repositoryProvider: repositoryProvider,
+            bellModelProvider: bellModelProvider,
             onOpenAttemptResult: onOpenAttemptResult,
             onOpenAnnouncementDetail: onOpenAnnouncementDetail,
             onOpenUnavailableNotificationsList: onOpenUnavailableNotificationsList
@@ -378,7 +400,10 @@ final class NotificationTapRoutingTests: XCTestCase {
         do {
             let refreshGate = TestAsyncGate()
             let (sessionStore, _, transport, preferences) = try SessionTestFactory.makeContractStack(
-                initialTokens: AccountTestFactory.sampleTokens(username: "student.a", accountId: "acc-a")
+                initialTokens: AccountTestFactory.sampleTokens(
+                    username: "student.a",
+                    accountId: "019320a0-0000-7000-8000-000000000001"
+                )
             ) { transport in
                 transport.register(method: .post, path: "/api/v1/auth/mobile/refresh") { _ in
                     await refreshGate.enterAndWait()
@@ -449,7 +474,10 @@ final class NotificationTapRoutingTests: XCTestCase {
         do {
             let refreshGate = TestAsyncGate()
             let (sessionStore, _, transport, preferences) = try SessionTestFactory.makeContractStack(
-                initialTokens: AccountTestFactory.sampleTokens(username: "student.a", accountId: "acc-a")
+                initialTokens: AccountTestFactory.sampleTokens(
+                    username: "student.a",
+                    accountId: "019320a0-0000-7000-8000-000000000001"
+                )
             ) { transport in
                 transport.register(method: .post, path: "/api/v1/auth/mobile/refresh") { _ in
                     await refreshGate.enterAndWait()
@@ -579,18 +607,23 @@ final class NotificationTapRoutingTests: XCTestCase {
 
         for throwCancellation in [false, true] {
             let unreadGate = TestAsyncGate()
-            let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
+            let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
                 initialTokens: AccountTestFactory.sampleTokens()
             ) { transport in
                 transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 200, data: sysData)
                 transport.registerNetworkError(method: .post, path: "/api/v1/me/notifications/\(sysId)/read", code: .notConnectedToInternet)
-                transport.register(method: .get, path: "/api/v1/me/notifications/unread-count") { _ in
-                    await unreadGate.enterAndWait()
-                    if throwCancellation {
-                        throw CancellationError()
+                transport.enqueue(method: .get, path: "/api/v1/me/notifications/unread-count", handlers: [
+                    { _ in
+                        await unreadGate.enterAndWait()
+                        if throwCancellation {
+                            throw CancellationError()
+                        }
+                        return ContractFakeTransport.jsonResponse(statusCode: 200, data: Data(#"{"count":9}"#.utf8))
+                    },
+                    { _ in
+                        ContractFakeTransport.jsonResponse(statusCode: 200, data: Data(#"{"count":4}"#.utf8))
                     }
-                    return ContractFakeTransport.jsonResponse(statusCode: 200, data: Data(#"{"count":9}"#.utf8))
-                }
+                ])
                 transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(annId)", statusCode: 200, data: annData)
                 transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/\(annId)/read", statusCode: 204)
             }
@@ -634,41 +667,95 @@ final class NotificationTapRoutingTests: XCTestCase {
                 "Stale tap A must not navigate after tap B superseded it during unread-count refresh (throwCancellation=\(throwCancellation))"
             )
             XCTAssertEqual(openedAnnouncements.map(\.id), [annId])
+            if !throwCancellation {
+                XCTAssertEqual(
+                    transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"),
+                    2,
+                    "Stale pre-tap-B unread count must be discarded and resynced after tap B mark-read"
+                )
+            }
             XCTAssertEqual(bell.unreadCount, 4)
         }
 
+        let meBData = try ProfileFixtureHelper.mutateJSON("me-200.json") { dict in
+            dict["id"] = "019320a0-0000-7000-8000-000000000002"
+            dict["username"] = "student.b"
+            dict["fullName"] = "Nguyễn Văn B"
+        }
+        let loginBData = Data(
+            """
+            {
+              "accessToken": "accB-access-token",
+              "refreshToken": "accB-refresh-token",
+              "accessExpiresIn": 300,
+              "refreshExpiresIn": 604800,
+              "mustChangePassword": false
+            }
+            """.utf8
+        )
+
         for throwCancellation in [false, true] {
+            NotificationBellRegistry.shared.reset()
+            defer { NotificationBellRegistry.shared.reset() }
+
             let unreadGate = TestAsyncGate()
             let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
-                initialTokens: AccountTestFactory.sampleTokens()
+                initialTokens: AccountTestFactory.sampleTokens(
+                    username: "student.a",
+                    accountId: "019320a0-0000-7000-8000-000000000001"
+                )
             ) { transport in
-                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 200, data: sysData)
+                transport.registerJSON(
+                    method: .get,
+                    path: "/api/v1/me/notifications/\(sysId)",
+                    statusCode: 200,
+                    data: sysData,
+                    headers: ["Thi360-Principal": "principal-A"]
+                )
                 transport.registerNetworkError(method: .post, path: "/api/v1/me/notifications/\(sysId)/read", code: .notConnectedToInternet)
                 transport.register(method: .get, path: "/api/v1/me/notifications/unread-count") { _ in
                     await unreadGate.enterAndWait()
                     if throwCancellation {
                         throw CancellationError()
                     }
-                    return ContractFakeTransport.jsonResponse(statusCode: 200, data: Data(#"{"count":9}"#.utf8))
+                    return ContractFakeTransport.jsonResponse(
+                        statusCode: 200,
+                        data: Data(#"{"count":9}"#.utf8),
+                        headers: ["Thi360-Principal": "principal-A"]
+                    )
                 }
+                transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginBData)
+                transport.registerJSON(
+                    method: .get,
+                    path: "/api/v1/me",
+                    statusCode: 200,
+                    data: meBData,
+                    headers: ["Thi360-Principal": "principal-B"]
+                )
             }
+            sessionStore.apiClient.principalStore.bind("principal-A")
 
             let router = AppRouter()
-            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
-            let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
-            bell.applyUnreadCount(5)
-
             var openedResults: [String] = []
             let (runtime, tapCoordinator) = makeBoundPipeline(
                 sessionStore: sessionStore,
                 router: router,
-                repo: repo,
-                bell: bell,
+                repositoryProvider: {
+                    NotificationBellRegistry.shared.model(sessionStore: sessionStore).repository
+                },
+                bellModelProvider: {
+                    NotificationBellRegistry.shared.model(sessionStore: sessionStore)
+                },
                 onOpenAttemptResult: { openedResults.append($0) },
                 onOpenAnnouncementDetail: { _ in },
                 onOpenUnavailableNotificationsList: {}
             )
-            tapCoordinator.notifySessionChanged(state: .active, sessionId: "sid:A")
+            let bellA = NotificationBellRegistry.shared.model(sessionStore: sessionStore)
+            bellA.applyUnreadCount(5)
+            tapCoordinator.notifySessionChanged(
+                state: .active,
+                sessionId: sessionStore.currentPushSessionContext?.sessionId
+            )
             await router.inboundLinkRouter.notifySessionStateChanged(.active)
 
             await TestNotificationResponseFactory.deliverTap(
@@ -677,7 +764,11 @@ final class NotificationTapRoutingTests: XCTestCase {
             )
             await unreadGate.waitUntilEntered()
 
-            tapCoordinator.notifySessionChanged(state: .active, sessionId: "sid:B")
+            try await sessionStore.login(identifier: "student.b", password: "Password123!")
+            let bellB = NotificationBellRegistry.shared.model(sessionStore: sessionStore)
+            XCTAssertTrue(bellB !== bellA, "Account switch must allocate a fresh NotificationBellModel for account B")
+            bellB.applyUnreadCount(5)
+
             await unreadGate.release()
             try await Task.sleep(for: .milliseconds(50))
 
@@ -685,7 +776,8 @@ final class NotificationTapRoutingTests: XCTestCase {
                 openedResults.isEmpty,
                 "Stale tap A must not navigate after switching to account B during unread-count refresh (throwCancellation=\(throwCancellation))"
             )
-            XCTAssertEqual(bell.unreadCount, 5)
+            XCTAssertEqual(bellA.unreadCount, 5)
+            XCTAssertEqual(bellB.unreadCount, 5, "Account B unread badge must never inherit stale unread count from account A")
         }
     }
 
@@ -702,7 +794,10 @@ final class NotificationTapRoutingTests: XCTestCase {
         do {
             let refreshGate = TestAsyncGate()
             let (sessionStore, _, transport, preferences) = try SessionTestFactory.makeContractStack(
-                initialTokens: AccountTestFactory.sampleTokens(username: "student.a", accountId: "acc-a")
+                initialTokens: AccountTestFactory.sampleTokens(
+                    username: "student.a",
+                    accountId: "019320a0-0000-7000-8000-000000000001"
+                )
             ) { transport in
                 transport.register(method: .post, path: "/api/v1/auth/mobile/refresh") { _ in
                     await refreshGate.enterAndWait()
@@ -791,7 +886,10 @@ final class NotificationTapRoutingTests: XCTestCase {
         do {
             let refreshGate = TestAsyncGate()
             let (sessionStore, _, transport, preferences) = try SessionTestFactory.makeContractStack(
-                initialTokens: AccountTestFactory.sampleTokens(username: "student.a", accountId: "acc-a")
+                initialTokens: AccountTestFactory.sampleTokens(
+                    username: "student.a",
+                    accountId: "019320a0-0000-7000-8000-000000000001"
+                )
             ) { transport in
                 transport.register(method: .post, path: "/api/v1/auth/mobile/refresh") { _ in
                     await refreshGate.enterAndWait()
