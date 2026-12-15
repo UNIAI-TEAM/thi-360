@@ -404,6 +404,7 @@ struct NotificationsView: View {
         case .appealApproved: statusPalette.warningColor
         case .appealRejected: palette.dangerTextColor
         case .announcement: palette.primaryTextColor
+        case .unknown: palette.textSecondaryColor
         }
     }
 
@@ -414,6 +415,7 @@ struct NotificationsView: View {
         case .appealApproved: statusPalette.warningBgColor
         case .appealRejected: palette.dangerBgColor
         case .announcement: palette.primaryContainerColor
+        case .unknown: palette.bgSubtleColor
         }
     }
 }

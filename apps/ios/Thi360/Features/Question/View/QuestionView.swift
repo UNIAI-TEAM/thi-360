@@ -88,6 +88,15 @@ struct QuestionView<Attachments: View>: View {
     }
 
     var body: some View {
+        if answer?.isUnsupported == true {
+            UnsupportedQuestionCardView(item: item, locale: locale)
+        } else {
+            questionBody
+        }
+    }
+
+    @ViewBuilder
+    private var questionBody: some View {
         switch item {
         case let .singleChoice(_, _, _, _, optionOrder, options):
             ChoiceQuestionView(
@@ -234,6 +243,57 @@ struct QuestionView<Attachments: View>: View {
                 forceTwoColumn: forceTwoColumn,
                 attachments: attachments
             )
+
+        case .unsupported:
+            UnsupportedQuestionCardView(item: item, locale: locale)
         }
+    }
+}
+
+struct UnsupportedQuestionCardView: View {
+    let item: QuestionItem
+    let locale: AppLocale
+
+    @Environment(\.brandPalette) private var palette
+
+    var body: some View {
+        let message = UnknownDataStrings.questionMessage(locale: locale)
+        let questionLabel = QuestionStrings.text(
+            "question.number",
+            locale: locale,
+            replacements: ["number": String(item.displayNo)]
+        )
+
+        VStack(alignment: .leading, spacing: 10) {
+            Text(questionLabel)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(palette.textColor)
+                .accessibilityAddTraits(.isHeader)
+
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "arrow.down.app")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(palette.textSecondaryColor)
+                    .accessibilityHidden(true)
+
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(palette.textSecondaryColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .questionProbe(id: "question.unsupported.\(item.id)", label: message)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(palette.bgSubtleColor)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.borderColor, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("question.unsupported.\(item.id)")
     }
 }

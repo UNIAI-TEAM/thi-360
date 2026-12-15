@@ -1,10 +1,35 @@
 import Foundation
 import OpenAPIRuntime
 
+struct SupportTicketCategory: Codable, Hashable, Sendable {
+    let rawValue: String
+
+    var known: SupportCategory? {
+        SupportCategory(rawValue: rawValue)
+    }
+
+    init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    init(_ category: SupportCategory) {
+        self.rawValue = category.rawValue
+    }
+
+    init(from decoder: Decoder) throws {
+        self.rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
 struct SupportTicket: Codable, Identifiable, Sendable {
     let ticketId: UUID
     var id: UUID { ticketId }
-    let category: SupportCategory
+    let category: SupportTicketCategory
     let state: String
     let receivedAt: Date
     let code: String?
@@ -16,6 +41,24 @@ struct SupportTicket: Codable, Identifiable, Sendable {
 
     var displayCode: String? {
         SupportFormatting.normalizedTicketCode(code)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ticketId, category, state, receivedAt, code, shortTitle, latestVisibleAt, publicDeadlineAt, relatedTicketId, source
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ticketId = try c.decode(UUID.self, forKey: .ticketId)
+        category = try c.decode(SupportTicketCategory.self, forKey: .category)
+        state = try c.decode(String.self, forKey: .state)
+        receivedAt = try c.decode(Date.self, forKey: .receivedAt)
+        code = try c.decodeIfPresent(String.self, forKey: .code)
+        shortTitle = try c.decodeIfPresent(String.self, forKey: .shortTitle)
+        latestVisibleAt = try c.decodeIfPresent(Date.self, forKey: .latestVisibleAt)
+        publicDeadlineAt = try c.decodeIfPresent(Date.self, forKey: .publicDeadlineAt)
+        relatedTicketId = try c.decodeIfPresent(UUID.self, forKey: .relatedTicketId)
+        source = try? c.decodeIfPresent(SupportSource.self, forKey: .source)
     }
 }
 

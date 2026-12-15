@@ -105,6 +105,8 @@ final class NotificationsViewModel {
             onOpenAttemptResult(system.attemptId)
         case let .announcement(announcement):
             onOpenAnnouncement(announcement)
+        case .unknown:
+            break
         }
     }
 

@@ -8,10 +8,20 @@ enum PartSelection {
         .GRADING_ERROR
     ]
 
+    static func isClosedAttemptState(_ state: WireEnum.AttemptStateResponseState) -> Bool {
+        closedAttemptStates.contains(state) || state == .ABORTED
+    }
+
+    static func isClosedPartState(_ state: WireEnum.AttemptPartStateViewState?) -> Bool {
+        state == .CLOSED || state == .SKIPPED
+    }
+
     static func isUnopenedActive(_ state: WireEnum.AttemptPartStateViewState?) -> Bool {
         switch state {
         case .AWAITING_CHOICE, .GENERATING, .GENERATION_FAILED:
             return true
+        case .UNKNOWN_DEFAULT:
+            return false
         default:
             return false
         }

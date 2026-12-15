@@ -28,6 +28,8 @@ extension AttemptResultState {
             return .SCORED
         case .gradingError:
             return .GRADING_ERROR
+        case .unknown:
+            return .UNKNOWN_DEFAULT
         }
     }
 }

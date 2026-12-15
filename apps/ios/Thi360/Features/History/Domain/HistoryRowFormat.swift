@@ -11,6 +11,20 @@ enum HistoryStatusTone: Equatable, Sendable {
 struct HistoryStatusInfo: Equatable, Sendable {
     let localizationKey: String
     let tone: HistoryStatusTone
+    let isUnknown: Bool
+
+    init(localizationKey: String, tone: HistoryStatusTone, isUnknown: Bool = false) {
+        self.localizationKey = localizationKey
+        self.tone = tone
+        self.isUnknown = isUnknown
+    }
+
+    func displayLabel(locale: AppLocale, bundle: Bundle = .main) -> String {
+        if isUnknown {
+            return UnknownDataStrings.updateToView(locale: locale, bundle: bundle)
+        }
+        return MyExamsStrings.text(localizationKey, locale: locale, bundle: bundle)
+    }
 }
 
 enum HistoryFaultKind: Equatable, Sendable {
@@ -124,8 +138,10 @@ enum HistoryRowFormat {
             return HistoryStatusInfo(localizationKey: "history.states.IN_PROGRESS", tone: .info)
         case "GRADING":
             return HistoryStatusInfo(localizationKey: "history.states.GRADING", tone: .info)
-        default:
+        case "GRADING_ERROR", "ABORTED":
             return HistoryStatusInfo(localizationKey: "history.states.GRADING_ERROR", tone: .danger)
+        default:
+            return HistoryStatusInfo(localizationKey: "unknown.status.updateToView", tone: .neutral, isUnknown: true)
         }
     }
 

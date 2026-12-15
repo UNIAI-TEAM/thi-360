@@ -283,7 +283,22 @@ struct ApiErrorCodeMiddleware: ClientMiddleware {
         guard response.status.code >= 400, let responseBody else {
             return (response, responseBody)
         }
+        return try await Self.inspectAndReplayErrorBody(
+            response: response,
+            responseBody: responseBody,
+            apiErrorCodes: apiErrorCodes,
+            maxInspectBytes: maxInspectBytes,
+            maxReplayBytes: maxReplayBytes
+        )
+    }
 
+    static func inspectAndReplayErrorBody(
+        response: HTTPResponse,
+        responseBody: HTTPBody,
+        apiErrorCodes: ApiErrorCodes,
+        maxInspectBytes: Int = 65_536,
+        maxReplayBytes: Int = 1_048_576
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         var collected = Data()
         var exceededReplayLimit = false
         for try await chunk in responseBody {

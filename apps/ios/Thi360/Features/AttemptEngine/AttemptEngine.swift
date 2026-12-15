@@ -521,6 +521,11 @@ final class AttemptEngine {
             state.closed = nil
             state.clock = .none
 
+        case .UNKNOWN_DEFAULT:
+            editSession.markReadOnly(.unsupportedAttemptState)
+            state.closed = nil
+            state.clock = .none
+
         case .ABORTED:
             isClosing = true
             defer { isClosing = false }
@@ -540,7 +545,7 @@ final class AttemptEngine {
             state.closed = reason
             emitAttemptClosedOnce(reason)
 
-        default:
+        case .GRADING, .PENDING_REVIEW, .SCORED, .GRADING_ERROR:
             isClosing = true
             defer { isClosing = false }
             let inferred = PartSelection.inferClosedReason(from: attempt) ?? .submitted
@@ -559,6 +564,9 @@ final class AttemptEngine {
             )
             state.closed = resolved
             emitAttemptClosedOnce(resolved)
+
+        case .IN_PROGRESS:
+            break
         }
 
         recomputeSaveStatus()
@@ -661,6 +669,15 @@ final class AttemptEngine {
                 }
             }
 
+        case let .unknownState(serverNow):
+            if let serverNow {
+                serverClock.reanchor(serverNow: serverNow, at: clock.now)
+            }
+            loadTask?.cancel()
+            loadTask = Task { @MainActor [weak self] in
+                _ = await self?.reloadStateFromServer(reconcileLocalDrafts: false)
+            }
+
         case .evicted:
             state.command = .idle
             heartbeatLoop.stop()
@@ -739,6 +756,15 @@ final class AttemptEngine {
                     self.state.closed = fallback
                     self.emitAttemptClosedOnce(fallback)
                 }
+            }
+
+        case let .unknownState(serverNow):
+            if let serverNow {
+                serverClock.reanchor(serverNow: serverNow, at: clock.now)
+            }
+            loadTask?.cancel()
+            loadTask = Task { @MainActor [weak self] in
+                _ = await self?.reloadStateFromServer(reconcileLocalDrafts: false)
             }
 
         case .evicted:
@@ -930,10 +956,12 @@ final class AttemptEngine {
     }
 
     private func isClosedOutcome(_ outcome: HeartbeatOutcome) -> Bool {
-        if case .attemptClosed = outcome {
+        switch outcome {
+        case .attemptClosed, .unknownState:
             return true
+        default:
+            return false
         }
-        return false
     }
 
     private func runFinishPart(
@@ -1142,8 +1170,18 @@ final class AttemptEngine {
         guard let fresh = await reloadStateFromServer(reconcileLocalDrafts: false), !disposed else {
             return
         }
+        if fresh.state == .UNKNOWN_DEFAULT {
+            partCommands.clearUnconfirmedFinishPart()
+            state.command = .idle
+            return
+        }
         let targetPart = fresh.parts?.first { $0.partId == partId }
-        if fresh.state != .IN_PROGRESS || targetPart == nil || targetPart?.state != .OPEN {
+        if targetPart?.state == .UNKNOWN_DEFAULT {
+            partCommands.clearUnconfirmedFinishPart()
+            state.command = .idle
+            return
+        }
+        if PartSelection.isClosedAttemptState(fresh.state) || targetPart == nil || PartSelection.isClosedPartState(targetPart?.state) {
             partCommands.clearUnconfirmedFinishPart()
             state.command = .idle
             if let partId {
@@ -1171,7 +1209,11 @@ final class AttemptEngine {
         guard let fresh = await reloadStateFromServer(reconcileLocalDrafts: false), !disposed else {
             return
         }
-        if fresh.state != .IN_PROGRESS {
+        if fresh.state == .UNKNOWN_DEFAULT {
+            state.command = .idle
+            return
+        }
+        if PartSelection.isClosedAttemptState(fresh.state) {
             await partCommands.clearSubmitIdempotencyKey()
             state.command = .idle
         } else {
@@ -1234,7 +1276,7 @@ final class AttemptEngine {
                     } else {
                         partPolling.stop()
                     }
-                case .GENERATION_FAILED:
+                case .GENERATION_FAILED, .UNKNOWN_DEFAULT:
                     partPolling.stop()
                 default:
                     partPolling.stop()

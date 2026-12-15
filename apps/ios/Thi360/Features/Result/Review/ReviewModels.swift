@@ -156,7 +156,7 @@ enum ReviewAiDisplayPolicy {
             return false
         }
         switch item {
-        case .questionSet, .essay:
+        case .questionSet, .essay, .unsupported:
             return false
         case .singleChoice, .multipleChoice, .shortAnswer, .cloze, .trueFalse, .matching:
             return true
@@ -173,7 +173,7 @@ enum ReviewAiDisplayPolicy {
             return .hidden
         case .noBenefit:
             return rejectedNoBenefitCode != nil ? .inlineCard(showNoBenefitCard: true) : .hidden
-        case .paused, .notEnoughData:
+        case .paused, .notEnoughData, .unknown:
             return .inlineCard(showNoBenefitCard: false)
         case .creatable, .generating, .failed, .ready, .outdated:
             return .expandableButton
@@ -190,7 +190,7 @@ enum ReviewAiDisplayPolicy {
             return .failed(failure: failure, previous: nil)
         case let .outdated(_, refresh):
             return refresh == .create ? .creatable : .paused
-        case .hidden, .creatable, .ready, .paused, .noBenefit, .mediaUnsupported, .notEnoughData:
+        case .hidden, .creatable, .ready, .paused, .noBenefit, .mediaUnsupported, .notEnoughData, .unknown:
             return state
         }
     }
@@ -231,7 +231,7 @@ struct ReviewModel: Equatable, Sendable {
                 partial += 1
             case .wrong:
                 wrong += 1
-            case .blank, .pendingReview, .none:
+            case .blank, .pendingReview, .unknown, .none:
                 blank += 1
             }
         }

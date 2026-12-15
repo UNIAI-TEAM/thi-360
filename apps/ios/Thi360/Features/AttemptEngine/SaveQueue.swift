@@ -87,7 +87,7 @@ final class SaveQueue {
         guard !disposed, !isReadOnly(), let rec = records[itemId] else {
             return false
         }
-        return !rec.partClosed
+        return !rec.partClosed && !rec.unsupported
     }
 
     func partId(for itemId: ItemID) -> PartID? {
@@ -149,7 +149,7 @@ final class SaveQueue {
     }
 
     func recordAnswer(itemId: ItemID, value: AnswerValue) {
-        guard !disposed, !isReadOnly(), var rec = records[itemId], !rec.partClosed else {
+        guard !disposed, !isReadOnly(), !value.isUnsupported, var rec = records[itemId], !rec.partClosed, !rec.unsupported else {
             return
         }
 
@@ -234,7 +234,7 @@ final class SaveQueue {
     }
 
     func recordFlag(itemId: ItemID, flagged: Bool) {
-        guard !disposed, !isReadOnly(), var rec = records[itemId], !rec.partClosed else {
+        guard !disposed, !isReadOnly(), var rec = records[itemId], !rec.partClosed, !rec.unsupported else {
             return
         }
 
@@ -404,8 +404,10 @@ final class SaveQueue {
             guard !visited.contains(itemId),
                   let rec = records[itemId],
                   !rec.partClosed,
+                  !rec.unsupported,
                   rec.hasUnresolvedAnswer,
-                  let answer = rec.answer
+                  let answer = rec.answer,
+                  !answer.isUnsupported
             else {
                 return
             }
@@ -562,12 +564,18 @@ final class SaveQueue {
                     var batchHadNonClosingReject = false
 
                     for result in response.results {
-                        ackedIds.insert(result.itemId)
-                        unackedSeqs.removeValue(forKey: result.itemId)
-                        guard var rec = records[result.itemId] else { continue }
+                        guard var rec = records[result.itemId] else {
+                            if result.status != .UNKNOWN_DEFAULT {
+                                ackedIds.insert(result.itemId)
+                                unackedSeqs.removeValue(forKey: result.itemId)
+                            }
+                            continue
+                        }
 
                         switch result.status {
                         case .SAVED:
+                            ackedIds.insert(result.itemId)
+                            unackedSeqs.removeValue(forKey: result.itemId)
                             rec.serverConfirmedSeq = max(rec.serverConfirmedSeq, result.seq)
                             rec.dirtyAnswer = rec.localSeq > rec.serverConfirmedSeq
                             if !rec.dirtyAnswer {
@@ -578,6 +586,8 @@ final class SaveQueue {
                             syncDraftAfterAck(rec)
 
                         case .STALE:
+                            ackedIds.insert(result.itemId)
+                            unackedSeqs.removeValue(forKey: result.itemId)
                             rec.serverConfirmedSeq = max(rec.serverConfirmedSeq, result.seq)
                             if rec.localSeq <= result.seq {
                                 rec.dirtyAnswer = false
@@ -588,6 +598,8 @@ final class SaveQueue {
                             staleDetected = true
 
                         case .REJECTED:
+                            ackedIds.insert(result.itemId)
+                            unackedSeqs.removeValue(forKey: result.itemId)
                             let reason = result.reason ?? "INVALID_ANSWER"
                             rec.rejectedReason = reason
                             rec.rejectedSeq = result.seq
@@ -743,10 +755,12 @@ final class SaveQueue {
             guard !visited.contains(itemId),
                   let rec = records[itemId],
                   !rec.partClosed,
+                  !rec.unsupported,
                   rec.hasUnresolvedAnswer,
                   debounceTasks[itemId] == nil,
                   unackedSeqs[itemId] != rec.localSeq,
-                  let answer = rec.answer
+                  let answer = rec.answer,
+                  !answer.isUnsupported
             else {
                 return
             }
@@ -767,6 +781,7 @@ final class SaveQueue {
             guard !visited.contains(itemId),
                   let rec = records[itemId],
                   !rec.partClosed,
+                  !rec.unsupported,
                   rec.dirtyFlag
             else {
                 return

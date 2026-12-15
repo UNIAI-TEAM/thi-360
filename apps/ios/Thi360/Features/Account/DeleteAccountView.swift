@@ -454,6 +454,8 @@ struct DeleteAccountView: View {
             ProfileStrings.text("account.deletion.blockedOrder", locale: locale)
         case .orderPendingPayment:
             ProfileStrings.text("account.deletion.blockedPendingPayment", locale: locale)
+        case .unknown:
+            UnknownDataStrings.updateToView(locale: locale)
         }
     }
 

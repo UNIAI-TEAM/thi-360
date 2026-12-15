@@ -30,6 +30,11 @@ struct AppBuildInfo: Equatable, Hashable, Sendable {
     }
 }
 
+enum OutboundUnknownWireValueError: Error, Equatable, Sendable {
+    case unknownQueryEnum(name: String, value: String)
+    case unknownBodyEnum(field: String, value: String)
+}
+
 enum Thi360RequestHeaders {
     static let platformHeaderName = "Thi360-Platform"
     static let appBuildHeaderName = "Thi360-App-Build"
@@ -39,6 +44,26 @@ enum Thi360RequestHeaders {
     static let platformField = HTTPField.Name(platformHeaderName)!
     static let appBuildField = HTTPField.Name(appBuildHeaderName)!
     static let appVersionField = HTTPField.Name(appVersionHeaderName)!
+
+    static let enumQueryParamNames: Set<String> = [
+        "state",
+        "kind",
+        "format",
+        "sort"
+    ]
+
+    static let enumBodyFieldNames: Set<String> = [
+        "apnsEnvironment",
+        "appLocale",
+        "platform",
+        "category",
+        "kind"
+    ]
+
+    static let forbiddenUnknownEnumValuesLowercased: Set<String> = [
+        "unknown_default",
+        "unknown_default_open_api"
+    ]
 
     private static let sensitiveHeaderNamesLowercased: Set<String> = [
         platformHeaderName.lowercased(),
@@ -154,7 +179,50 @@ enum Thi360RequestHeaders {
         }
     }
 
-    private static func resolveRequestURL(request: HTTPRequest, baseURL: URL) -> URL? {
+    static func validateOutboundQueryParameters(in url: URL) throws {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let items = components.queryItems
+        else {
+            return
+        }
+        for item in items where enumQueryParamNames.contains(item.name) {
+            if let value = item.value,
+               forbiddenUnknownEnumValuesLowercased.contains(value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+            {
+                throw OutboundUnknownWireValueError.unknownQueryEnum(name: item.name, value: value)
+            }
+        }
+    }
+
+    static func validateOutboundJSONBody(_ data: Data) throws {
+        guard !data.isEmpty,
+              let root = try? JSONSerialization.jsonObject(with: data)
+        else {
+            return
+        }
+        try inspectJSONNodeForUnknownEnumFields(root)
+    }
+
+    private static func inspectJSONNodeForUnknownEnumFields(_ node: Any) throws {
+        if let dict = node as? [String: Any] {
+            for (key, value) in dict {
+                if enumBodyFieldNames.contains(key), let str = value as? String {
+                    let normalized = str.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    if forbiddenUnknownEnumValuesLowercased.contains(normalized) {
+                        throw OutboundUnknownWireValueError.unknownBodyEnum(field: key, value: str)
+                    }
+                } else {
+                    try inspectJSONNodeForUnknownEnumFields(value)
+                }
+            }
+        } else if let array = node as? [Any] {
+            for element in array {
+                try inspectJSONNodeForUnknownEnumFields(element)
+            }
+        }
+    }
+
+    static func resolveRequestURL(request: HTTPRequest, baseURL: URL) -> URL? {
         let path = request.path ?? "/"
         if let scheme = request.scheme, let authority = request.authority, !authority.isEmpty {
             return URL(string: "\(scheme)://\(authority)\(path.hasPrefix("/") ? path : "/\(path)")")
@@ -175,7 +243,7 @@ final class Thi360RedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked
     let allowedOrigins: [URL]
     let requireApiPath: Bool
 
-    init(allowedOrigins: [URL], requireApiPath: Bool = true) {
+    init(allowedOrigins: [URL] = [], requireApiPath: Bool = true) {
         self.allowedOrigins = allowedOrigins
         self.requireApiPath = requireApiPath
     }
@@ -187,9 +255,17 @@ final class Thi360RedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked
         newRequest request: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
+        let effectiveOrigins: [URL]
+        if !allowedOrigins.isEmpty {
+            effectiveOrigins = allowedOrigins
+        } else if let originalURL = task.originalRequest?.url {
+            effectiveOrigins = [originalURL]
+        } else {
+            effectiveOrigins = []
+        }
         let sanitized = Thi360RequestHeaders.sanitizeRedirectRequest(
             request,
-            allowedOrigins: allowedOrigins,
+            allowedOrigins: effectiveOrigins,
             requireApiPath: requireApiPath
         )
         completionHandler(sanitized)
@@ -202,19 +278,22 @@ struct AppBuildHeaderMiddleware: ClientMiddleware {
     let apiErrorCodes: ApiErrorCodes
     let requireApiPath: Bool
     let maxErrorBodyBytes: Int
+    let maxRequestInspectBytes: Int
 
     init(
         allowedOrigins: [URL] = [],
         buildInfo: AppBuildInfo = .current,
         apiErrorCodes: ApiErrorCodes = .shared,
         requireApiPath: Bool = true,
-        maxErrorBodyBytes: Int = 65_536
+        maxErrorBodyBytes: Int = 65_536,
+        maxRequestInspectBytes: Int = 1_048_576
     ) {
         self.allowedOrigins = allowedOrigins
         self.buildInfo = buildInfo
         self.apiErrorCodes = apiErrorCodes
         self.requireApiPath = requireApiPath
         self.maxErrorBodyBytes = maxErrorBodyBytes
+        self.maxRequestInspectBytes = maxRequestInspectBytes
     }
 
     func intercept(
@@ -234,21 +313,52 @@ struct AppBuildHeaderMiddleware: ClientMiddleware {
             buildInfo: buildInfo
         )
 
-        let (response, responseBody) = try await next(mutableRequest, body, baseURL)
+        if let resolvedURL = Thi360RequestHeaders.resolveRequestURL(request: mutableRequest, baseURL: baseURL) {
+            try Thi360RequestHeaders.validateOutboundQueryParameters(in: resolvedURL)
+        }
 
-        // Never buffer 2xx responses so streaming endpoints (such as SSE streamMyEvents) remain unbuffered.
+        let forwardedBody: HTTPBody?
+        if let body,
+           Self.isInspectableJSONRequest(request: mutableRequest, body: body, maxBytes: maxRequestInspectBytes)
+        {
+            let bodyData = try await Data(collecting: body, upTo: maxRequestInspectBytes)
+            try Thi360RequestHeaders.validateOutboundJSONBody(bodyData)
+            forwardedBody = HTTPBody(bodyData)
+        } else {
+            forwardedBody = body
+        }
+
+        let (response, responseBody) = try await next(mutableRequest, forwardedBody, baseURL)
+
         guard response.status.code >= 400, let responseBody else {
             return (response, responseBody)
         }
 
-        let collectedData: Data
-        do {
-            collectedData = try await Data(collecting: responseBody, upTo: maxErrorBodyBytes)
-        } catch {
-            return (response, nil)
-        }
+        return try await ApiErrorCodeMiddleware.inspectAndReplayErrorBody(
+            response: response,
+            responseBody: responseBody,
+            apiErrorCodes: apiErrorCodes,
+            maxInspectBytes: maxErrorBodyBytes,
+            maxReplayBytes: max(maxErrorBodyBytes, 1_048_576)
+        )
+    }
 
-        apiErrorCodes.publishErrorBody(collectedData)
-        return (response, HTTPBody(collectedData))
+    private static func isInspectableJSONRequest(
+        request: HTTPRequest,
+        body: HTTPBody,
+        maxBytes: Int
+    ) -> Bool {
+        guard let contentType = request.headerFields[.contentType]?.lowercased(),
+              contentType.contains("json")
+        else {
+            return false
+        }
+        guard case let .known(length) = body.length,
+              length >= 0,
+              length <= Int64(maxBytes)
+        else {
+            return false
+        }
+        return true
     }
 }

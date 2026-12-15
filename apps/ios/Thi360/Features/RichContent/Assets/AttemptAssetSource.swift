@@ -164,6 +164,8 @@ final class AttemptAssetSource: @unchecked Sendable {
         transport: (any ClientTransport)? = nil,
         session: URLSession? = nil,
         logger: RedactingAppLogger = RedactingAppLogger(),
+        buildInfo: AppBuildInfo = .current,
+        apiErrorCodes: ApiErrorCodes = .shared,
         localeProvider: @escaping @Sendable () async -> AppLocale = { .vi },
         cachesDirectoryURL: URL? = nil,
         memoryByteLimit: Int = AttemptAssetSource.defaultMemoryByteLimit
@@ -175,12 +177,17 @@ final class AttemptAssetSource: @unchecked Sendable {
         if let transport {
             resolvedTransport = transport
         } else {
-            let assetSession = session ?? Self.makeNoDiskCacheSession()
+            let assetSession = session ?? Self.makeNoDiskCacheSession(allowedOrigins: [serverURL])
             resolvedTransport = URLSessionTransport(configuration: .init(session: assetSession))
         }
 
         let configuration = Configuration(dateTranscoder: FlexibleISO8601DateTranscoder())
         let acceptLanguage = AcceptLanguageMiddleware(localeProvider: localeProvider)
+        let appBuildHeader = AppBuildHeaderMiddleware(
+            allowedOrigins: [serverURL],
+            buildInfo: buildInfo,
+            apiErrorCodes: apiErrorCodes
+        )
         let retryAfter = RetryAfterMiddleware()
         let bearer = AuthBearerMiddleware(tokenStore: tokenStore, refresher: refresher)
         let logging = NetworkLoggingMiddleware(logger: logger)
@@ -190,7 +197,7 @@ final class AttemptAssetSource: @unchecked Sendable {
             serverURL: serverURL,
             configuration: configuration,
             transport: resolvedTransport,
-            middlewares: [binaryContentType, acceptLanguage, retryAfter, bearer, logging]
+            middlewares: [binaryContentType, acceptLanguage, appBuildHeader, retryAfter, bearer, logging]
         )
 
         self.memoryCache.totalCostLimit = memoryByteLimit
@@ -215,6 +222,8 @@ final class AttemptAssetSource: @unchecked Sendable {
             transport: nil,
             session: session,
             logger: logger,
+            buildInfo: mobileAPIClient.buildInfo,
+            apiErrorCodes: mobileAPIClient.apiErrorCodes,
             localeProvider: localeProvider,
             cachesDirectoryURL: cachesDirectoryURL,
             memoryByteLimit: memoryByteLimit
@@ -398,7 +407,8 @@ final class AttemptAssetSource: @unchecked Sendable {
     }
 
     static func makeNoDiskCacheSession(
-        protocolClasses: [AnyClass]? = nil
+        protocolClasses: [AnyClass]? = nil,
+        allowedOrigins: [URL] = []
     ) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
@@ -408,7 +418,11 @@ final class AttemptAssetSource: @unchecked Sendable {
         if let protocolClasses {
             config.protocolClasses = protocolClasses
         }
-        return URLSession(configuration: config)
+        return URLSession(
+            configuration: config,
+            delegate: Thi360RedirectDelegate(allowedOrigins: allowedOrigins, requireApiPath: true),
+            delegateQueue: nil
+        )
     }
 
     private func fetchRemote(_ ref: AttemptAssetRef) async throws -> Data {

@@ -5,6 +5,7 @@ enum AttemptResultState: String, Codable, Hashable, Sendable, CaseIterable {
     case pendingReview = "PENDING_REVIEW"
     case scored = "SCORED"
     case gradingError = "GRADING_ERROR"
+    case unknown = "UNKNOWN"
 
     init(contractState: WireEnum.AttemptResultResponseState?) {
         switch contractState {
@@ -16,7 +17,9 @@ enum AttemptResultState: String, Codable, Hashable, Sendable, CaseIterable {
             self = .scored
         case .GRADING_ERROR:
             self = .gradingError
-        case .STARTING, .IN_PROGRESS, .ABORTED, .UNKNOWN_DEFAULT, .none:
+        case .UNKNOWN_DEFAULT:
+            self = .unknown
+        case .STARTING, .IN_PROGRESS, .ABORTED, .none:
             self = .grading
         }
     }
@@ -31,7 +34,9 @@ enum AttemptResultState: String, Codable, Hashable, Sendable, CaseIterable {
             self = .scored
         case .GRADING_ERROR:
             self = .gradingError
-        case .STARTING, .IN_PROGRESS, .ABORTED, .UNKNOWN_DEFAULT, .none:
+        case .UNKNOWN_DEFAULT:
+            self = .unknown
+        case .STARTING, .IN_PROGRESS, .ABORTED, .none:
             return nil
         }
     }

@@ -1475,6 +1475,15 @@ struct ReviewView: View {
                 borderWidth: 1,
                 isDashed: true
             )
+        case .unknown:
+            PaletteCellStyle(
+                background: palette.bgSubtleColor,
+                border: palette.borderColor,
+                foreground: palette.textSecondaryColor,
+                symbol: "questionmark",
+                borderWidth: 1,
+                isDashed: false
+            )
         }
     }
 

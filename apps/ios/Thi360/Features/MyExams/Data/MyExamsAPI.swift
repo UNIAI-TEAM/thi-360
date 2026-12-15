@@ -30,10 +30,6 @@ enum MyExamsRawBodyContext {
 }
 
 struct MyExamsWireMiddleware: ClientMiddleware {
-    private static let knownStates: Set<String> = ["IN_PROGRESS", "CAN_START", "CHECKING", "EXHAUSTED", "NONE"]
-    private static let knownSaleStates: Set<String> = ["ON_SALE", "DISCONTINUED", "UNAVAILABLE"]
-    private static let knownActions: Set<String> = ["CONTINUE", "START", "VIEW_RESULT", "HISTORY", "REBUY", "BUY_MORE", "CHECKING"]
-
     func intercept(
         _ request: HTTPRequest,
         body: HTTPBody?,
@@ -52,40 +48,7 @@ struct MyExamsWireMiddleware: ClientMiddleware {
 
         let collected = try await Data(collecting: responseBody, upTo: 8_388_608)
         box.store(collected)
-        // Generated MyExamCard omits nullable anyOf fields (questionCount, durationMinutes, scopeLabel)
-        // and uses strict Swift enums for state/saleState/actions; normalize unknowns for generated decoding
-        // while preserving raw values from the captured bytes.
-        let normalized = Self.normalizeUnknownEnumsForGeneratedDecoder(collected)
-        return (response, HTTPBody(normalized))
-    }
-
-    private static func normalizeUnknownEnumsForGeneratedDecoder(_ data: Data) -> Data {
-        guard var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              var items = root["items"] as? [[String: Any]]
-        else {
-            return data
-        }
-        var mutated = false
-        for idx in items.indices {
-            if let rawState = items[idx]["state"] as? String, !knownStates.contains(rawState) {
-                items[idx]["state"] = "NONE"
-                mutated = true
-            }
-            if let rawSaleState = items[idx]["saleState"] as? String, !knownSaleStates.contains(rawSaleState) {
-                items[idx]["saleState"] = "UNAVAILABLE"
-                mutated = true
-            }
-            if let rawActions = items[idx]["actions"] as? [String] {
-                let filtered = rawActions.filter { knownActions.contains($0) }
-                if filtered.count != rawActions.count {
-                    items[idx]["actions"] = filtered
-                    mutated = true
-                }
-            }
-        }
-        guard mutated else { return data }
-        root["items"] = items
-        return (try? JSONSerialization.data(withJSONObject: root)) ?? data
+        return (response, HTTPBody(collected))
     }
 }
 
@@ -210,14 +173,14 @@ final class MyExamsAPI: MyExamsAPIClientProtocol, Sendable {
                 durationMinutes: extra?.durationMinutes.map { MyExamIntRange(min: $0.min, max: $0.max) },
                 attemptsLeft: Int(dto.attemptsLeft),
                 attemptsTotal: Int(dto.attemptsTotal),
-                saleState: extra?.saleState ?? dto.saleState.rawValue,
-                state: extra?.state ?? dto.state.rawValue,
+                saleState: dto.saleState == .UNKNOWN_DEFAULT ? dto.saleState.rawValue : (extra?.saleState ?? dto.saleState.rawValue),
+                state: dto.state == .UNKNOWN_DEFAULT ? dto.state.rawValue : (extra?.state ?? dto.state.rawValue),
                 activeAttemptId: dto.activeAttemptId,
                 activeAttemptState: dto.activeAttemptState?.rawValue,
                 resultAttemptId: dto.resultAttemptId,
                 hasPendingFulfillment: dto.hasPendingFulfillment,
                 pendingOrderCode: dto.pendingOrderCode,
-                actions: extra?.actions ?? dto.actions.map(\.rawValue),
+                actions: dto.actions.filter { !$0.isUnknown }.map(\.rawValue),
                 bundles: (dto.bundles ?? []).map {
                     MyExamBundleRef(bundleId: $0.bundleId, code: $0.code, name: $0.name)
                 },

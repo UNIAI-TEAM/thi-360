@@ -139,7 +139,7 @@ enum PaymentFormatters {
         case "PENDING_PAYMENT", "PAID", "FULFILLED", "EXPIRED", "REPLACED", "CANCELLED", "REFUNDED":
             return PaymentStrings.text("orders.states.\(rawState)", locale: locale)
         default:
-            return rawState
+            return UnknownDataStrings.updateToView(locale: locale)
         }
     }
 

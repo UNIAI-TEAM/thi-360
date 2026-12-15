@@ -34,7 +34,7 @@ enum MyExamsStrings {
 
     static func examStateLabel(for state: String, locale: AppLocale, bundle: Bundle = .main) -> String {
         guard knownMyExamStates.contains(state) else {
-            return state
+            return UnknownDataStrings.updateToView(locale: locale, bundle: bundle)
         }
         return text("home.status.\(state)", locale: locale, bundle: bundle)
     }

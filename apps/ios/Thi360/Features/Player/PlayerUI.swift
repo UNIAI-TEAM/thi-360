@@ -189,6 +189,7 @@ enum PlayerPrimarySurface: Equatable, Hashable, Sendable {
     case waiting
     case closed
     case evicted
+    case unsupportedAttemptState
     case active
 }
 
@@ -512,7 +513,7 @@ struct PlayerUI: Equatable, Sendable {
                 readOnlyBanner = .partClosed
             case .attemptNotInProgress:
                 readOnlyBanner = .sessionUnavailable
-            case .closed:
+            case .closed, .unsupportedAttemptState:
                 readOnlyBanner = .none
             }
         } else if isFreeMultiPart {
@@ -924,6 +925,12 @@ struct PlayerUI: Equatable, Sendable {
                 return .loadError
             }
             return .loading
+        }
+        if attempt.state == .UNKNOWN_DEFAULT {
+            return .unsupportedAttemptState
+        }
+        if case .readOnly(.unsupportedAttemptState) = state.session {
+            return .unsupportedAttemptState
         }
         if attempt.state == .STARTING || attempt.state == .ABORTED {
             return .waiting

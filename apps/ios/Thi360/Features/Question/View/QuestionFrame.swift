@@ -342,6 +342,7 @@ struct OutcomeGlyph: View {
         case .partial: "circle.lefthalf.filled"
         case .pendingReview: "clock"
         case .blank: "minus"
+        case .unknown: "questionmark.circle"
         }
     }
 
@@ -365,7 +366,7 @@ struct OutcomeChip: View {
         case .correct: brandPalette.bgSurfaceColor
         case .partial: statusPalette.warningColor
         case .wrong: brandPalette.dangerTextColor
-        case .blank: brandPalette.textSecondaryColor
+        case .blank, .unknown: brandPalette.textSecondaryColor
         case .pendingReview: statusPalette.infoColor
         }
     }
@@ -375,7 +376,7 @@ struct OutcomeChip: View {
         case .correct: statusPalette.successColor
         case .partial: statusPalette.warningBgColor
         case .wrong: brandPalette.dangerBgColor
-        case .blank: brandPalette.bgSubtleColor
+        case .blank, .unknown: brandPalette.bgSubtleColor
         case .pendingReview: statusPalette.infoBgColor
         }
     }
@@ -385,7 +386,7 @@ struct OutcomeChip: View {
         case .correct: statusPalette.successColor
         case .partial: statusPalette.warningColor
         case .wrong: brandPalette.dangerTextColor
-        case .blank: brandPalette.borderStrongColor
+        case .blank, .unknown: brandPalette.borderStrongColor
         case .pendingReview: statusPalette.infoColor
         }
     }
@@ -426,7 +427,7 @@ struct PartOutcomeBadge: View {
         case .correct: statusPalette.successColor
         case .partial: statusPalette.warningColor
         case .wrong: brandPalette.dangerTextColor
-        case .blank: brandPalette.textMutedColor
+        case .blank, .unknown: brandPalette.textMutedColor
         case .pendingReview: statusPalette.infoColor
         }
     }
