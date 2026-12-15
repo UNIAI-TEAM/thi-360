@@ -282,7 +282,9 @@ class WaitingPoller(
                 val state = result.data.state
                 when {
                     state == AttemptStateResponse.State.ABORTED -> {
-                        val reason = result.data.abortReason?.value
+                        val reason = result.data.abortReason
+                            ?.takeUnless { it == AttemptStateResponse.AbortReason.UNKNOWN_DEFAULT_OPEN_API }
+                            ?.value
                         stop()
                         emitPhase(WaitingPhase.Failed(reason))
                         onAborted(reason)

@@ -879,7 +879,9 @@ data class PlayerUi(
                 waitingInitialState = attempt?.state?.takeIf {
                     it == AttemptStateResponse.State.STARTING || it == AttemptStateResponse.State.ABORTED
                 },
-                waitingAbortReason = attempt?.abortReason?.value,
+                waitingAbortReason = attempt?.abortReason
+                    ?.takeUnless { it == AttemptStateResponse.AbortReason.UNKNOWN_DEFAULT_OPEN_API }
+                    ?.value,
                 showTakeoverDialog = showTakeoverDialog,
                 takeoverLastSeenAt = (state.session as? EditSessionState.OpenElsewhere)?.lastSeenAt,
                 isTakeoverSending = isTakeoverSending,
