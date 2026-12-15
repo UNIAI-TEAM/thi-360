@@ -75,21 +75,18 @@ it("publishes only after confirmation and keeps a partial publication distinct f
   expect(screen.queryByRole("button", { name: "Publish remaining results" })).toBeNull();
 });
 
-it("hides approval buttons for GRADING.MODIFY-only reviewer and hides publish for GRADING.MANAGE-only user", async () => {
+it("hides approval buttons for GRADING.MODIFY-only reviewer", async () => {
   fakeApi.get(path, ok(entry));
   await openAs("other-modifier", ["GRADING.VIEW", "GRADING.MODIFY"]);
   expect(screen.queryByRole("button", { name: "Approve this scope" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Reject this scope" })).toBeNull();
+});
 
+it("hides create and publish actions for GRADING.MANAGE-only user", async () => {
   const approved = { ...entry, state: "APPROVED", version: 2 };
   fakeApi.get(path, ok(approved));
-  renderGradingUi(<ScoreCorrectionPanel />, { locale: "en", session: makeSession({ id: "manager-only", permissions: ["GRADING.MANAGE"] }) });
-  const toggles = await screen.findAllByText("Published score corrections");
-  await userEvent.click(toggles[toggles.length - 1]!);
-  const inputs = screen.getAllByLabelText("Correction case ID");
-  await userEvent.type(inputs[inputs.length - 1]!, entry.id);
-  const buttons = screen.getAllByRole("button", { name: "Open or reload case" });
-  await userEvent.click(buttons[buttons.length - 1]!);
-  await screen.findByText("Approved");
+  await openAs("manager-only", ["GRADING.MANAGE"]);
+  expect(screen.queryByText("Create correction case")).toBeNull();
+  expect(await screen.findByText("Approved for publication")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Publish remaining results" })).toBeNull();
 });
