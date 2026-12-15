@@ -803,7 +803,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
 
     private UUID insertTwoPartSequentialPublishedExam() throws Exception {
         UUID subjectId = Ids.newId();
-        String subjectCode = "RTS5_" + subjectId.toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
+        String subjectCode = "RTS5_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
         jdbcTemplate.update(
                 """
                 INSERT INTO catalog.catalog_item(
@@ -834,7 +834,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                                 Map.of("id", "d", "content", "<p>D</p>", "correct", false)))));
         for (int i = 0; i < 4; i++) {
             UUID qId = Ids.newId();
-            String qCode = "QRTS5-" + qId.toString().replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
+            String qCode = "QRTS5-" + qId;
             jdbcTemplate.update(
                     """
                     INSERT INTO questionbank.question (
@@ -852,7 +852,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         }
 
         UUID examId = Ids.newId();
-        String examCode = "EXRTS5-" + examId.toString().replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
+        String examCode = "EXRTS5-" + examId;
         jdbcTemplate.update(
                 """
                 INSERT INTO exam.exam(
