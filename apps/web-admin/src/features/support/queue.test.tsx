@@ -672,3 +672,76 @@ it("R1-12: đang hồi phục 400 cursor về trang 1 mà trang 1 trả 403 thì
   expect(await screen.findByText("Không có quyền xem hàng chờ hỗ trợ")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Tải lại trang đầu" })).toBeNull();
 });
+
+it("R2-2 (red-first): Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại Page 1 (503) vẫn giữ ẩn và 400 cursor không khóa cổng", async () => {
+  nav.search = "state=NEW";
+  let page1Mode: "200" | "503" = "200";
+  let page2Mode: "200" | "403" = "200";
+  const searchSpy = vi.spyOn(api, "searchSupportQueue").mockImplementation(async (_client, query) => {
+    if (query?.cursor === "c2") {
+      if (page2Mode === "403") throw new api.DeskHttpError(403);
+      return {
+        total: 2,
+        items: [
+          {
+            ticketId: "05d69396-9182-43ce-bb90-815947b89922",
+            code: "HT261215PAGE2",
+            ownerName: "Học viên Trang 2",
+            category: "ORDER" as const,
+            state: "NEW" as const,
+            receivedAt: "2026-12-15T01:05:00Z",
+            summary: "Phiếu trang 2",
+            queueCode: "NH-EB5AD7",
+            defaultIntakeQueue: true,
+            version: 1,
+          },
+        ],
+      };
+    }
+    if (page1Mode === "503") throw new api.DeskHttpError(503);
+    return {
+      total: 2,
+      nextCursor: "c2",
+      items: [
+        {
+          ticketId: "05d69396-9182-43ce-bb90-815947b89921",
+          code: "HT261215PAGE1-SECRET",
+          ownerName: "Học viên Trang 1",
+          category: "ORDER" as const,
+          state: "NEW" as const,
+          receivedAt: "2026-12-15T01:00:00Z",
+          summary: "Phiếu bí mật trang 1",
+          queueCode: "NH-EB5AD7",
+          defaultIntakeQueue: true,
+          version: 1,
+        },
+      ],
+    };
+  });
+
+  const { client, rerender } = renderWithProviders(<Queue />);
+  expect(await screen.findByText("HT261215PAGE1-SECRET")).toBeVisible();
+
+  nav.search = "state=NEW&cursor=c2";
+  rerender(<Queue />);
+  expect(await screen.findByText("HT261215PAGE2")).toBeVisible();
+
+  page2Mode = "403";
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
+  await waitFor(() => expect(screen.queryByText("HT261215PAGE2")).toBeNull());
+  expect(await screen.findByText("Không có quyền xem hàng chờ hỗ trợ")).toBeVisible();
+
+  page1Mode = "503";
+  nav.search = "state=NEW";
+  rerender(<Queue />);
+  await waitFor(() =>
+    expect(searchSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ state: "NEW" })),
+  );
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 15));
+  });
+  expect(screen.queryByText("HT261215PAGE1-SECRET")).toBeNull();
+  expect(screen.getByText("Không có quyền xem hàng chờ hỗ trợ")).toBeVisible();
+});

@@ -634,3 +634,70 @@ it("R1-12: đang hồi phục 400 cursor về trang 1 mà trang 1 trả 403 thì
   expect(await screen.findByText("Không có quyền xem danh sách sự cố")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Tải lại trang đầu" })).toBeNull();
 });
+
+it("R2-2 (red-first): Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại Page 1 (503) vẫn giữ ẩn", async () => {
+  nav.search = "status=OPEN";
+  let page1Mode: "200" | "503" = "200";
+  let page2Mode: "200" | "403" = "200";
+  const listSpy = vi.spyOn(api, "listSupportIncidents").mockImplementation(async (_client, query) => {
+    if (query?.cursor === "c2") {
+      if (page2Mode === "403") throw new api.DeskHttpError(403);
+      return {
+        total: 2,
+        items: [
+          {
+            incidentId: "01a25ed2-0030-7000-8000-000000000222",
+            code: "SC261215PAGE2",
+            title: "Sự cố trang 2",
+            status: "OPEN",
+            createdAt: "2026-12-15T01:05:00Z",
+            queueCode: "NH-EB5AD7",
+            defaultIntakeQueue: true,
+            linkedTicketCount: 1,
+          },
+        ],
+      };
+    }
+    if (page1Mode === "503") throw new api.DeskHttpError(503);
+    return {
+      total: 2,
+      nextCursor: "c2",
+      items: [
+        {
+          incidentId: "01a25ed2-0030-7000-8000-000000000221",
+          code: "SC261215PAGE1-SECRET",
+          title: "Sự cố bí mật trang 1",
+          status: "OPEN",
+          createdAt: "2026-12-15T01:00:00Z",
+          queueCode: "NH-EB5AD7",
+          defaultIntakeQueue: true,
+          linkedTicketCount: 1,
+        },
+      ],
+    };
+  });
+
+  const { client, rerender } = renderWithProviders(<Incidents />);
+  expect(await screen.findByText("Sự cố bí mật trang 1")).toBeVisible();
+
+  nav.search = "status=OPEN&cursor=c2";
+  rerender(<Incidents />);
+  expect(await screen.findByText("Sự cố trang 2")).toBeVisible();
+
+  page2Mode = "403";
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-incidents"] });
+  });
+  await waitFor(() => expect(screen.queryByText("Sự cố trang 2")).toBeNull());
+  expect(await screen.findByText("Không có quyền xem danh sách sự cố")).toBeVisible();
+
+  page1Mode = "503";
+  nav.search = "status=OPEN";
+  rerender(<Incidents />);
+  await waitFor(() => expect(listSpy).toHaveBeenCalledWith(expect.anything(), { status: "OPEN", size: 30 }));
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 15));
+  });
+  expect(screen.queryByText("Sự cố bí mật trang 1")).toBeNull();
+  expect(screen.getByText("Không có quyền xem danh sách sự cố")).toBeVisible();
+});

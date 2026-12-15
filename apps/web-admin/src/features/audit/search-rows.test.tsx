@@ -429,3 +429,84 @@ it("AC-1: Search nghe audit.feed (60s healthy + signal refetch, 15s unhealthy); 
   });
   expect(await screen.findByRole("link", { name: "Đăng nhập" })).toBeVisible();
 });
+
+it("R2-2 (red-first): Audit Search Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại Page 1 (503) vẫn giữ ẩn", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 1280, 600),
+  );
+  let page0Mode: "200" | "pending" = "200";
+  let page1Mode: "200" | "403" = "200";
+  const pendingPage0 = Promise.withResolvers<Awaited<ReturnType<typeof api.listAuditEvents>>>();
+  const listSpy = vi.spyOn(api, "listAuditEvents").mockImplementation(async (_client, query) => {
+    if (query.page === 1) {
+      if (page1Mode === "403") throw new api.AuditHttpError(403, undefined);
+      return {
+        items: [
+          {
+            id: "evt-p2",
+            action: "ORDER_PAID",
+            module: "commerce",
+            actorRoles: [],
+            actorType: "USER",
+            actorUsername: "audit-page-2-user",
+            targetId: UUID_2,
+            targetType: "ORDER",
+            occurredAt: "2026-12-15T01:05:00Z",
+            outcome: "SUCCESS",
+          },
+        ],
+        totalItems: 40,
+        totalPages: 2,
+        page: 1,
+        size: 20,
+      };
+    }
+    if (page0Mode === "pending") return pendingPage0.promise;
+    return {
+      items: [
+        {
+          id: "evt-p1",
+          action: "LOGIN",
+          module: "identity",
+          actorRoles: [],
+          actorType: "USER",
+          actorUsername: "audit-page-1-secret",
+          targetId: UUID_1,
+          targetType: "USER",
+          occurredAt: "2026-12-15T01:00:00Z",
+          outcome: "SUCCESS",
+        },
+      ],
+      totalItems: 40,
+      totalPages: 2,
+      page: 0,
+      size: 20,
+    };
+  });
+
+  const { client, rerender } = renderWithProviders(<Search search="outcome=SUCCESS" />);
+  expect(await screen.findByText("audit-page-1-secret")).toBeVisible();
+
+  rerender(<Search search="outcome=SUCCESS&page=1" />);
+  expect(await screen.findByText("audit-page-2-user")).toBeVisible();
+
+  page1Mode = "403";
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["journal", "reader", "list"] });
+  });
+  await waitFor(() => expect(screen.queryByText("audit-page-2-user")).toBeNull());
+
+  page0Mode = "pending";
+  rerender(<Search search="outcome=SUCCESS" />);
+  await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(4));
+  // Khi Page 2 bị 403, quay lại Page 1 cùng bộ lọc phải thấy thẻ từ chối quyền ngay, không lộ phân trang/dữ liệu Page 1.
+  expect(screen.queryByText("audit-page-1-secret")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Trang tiếp" })).toBeNull();
+  expect(screen.getByRole("alert")).toBeVisible();
+
+  await act(async () => {
+    pendingPage0.reject(new api.AuditHttpError(503, undefined));
+  });
+  expect(screen.queryByText("audit-page-1-secret")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Trang tiếp" })).toBeNull();
+});

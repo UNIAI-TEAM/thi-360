@@ -1,4 +1,5 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { DeskHttpError } from "@thi360/api-client";
 import {
   createRealtimeHub,
@@ -9,7 +10,7 @@ import {
 } from "@thi360/web-kit/realtime";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
-import { gatedSourceFetch, setGatedQueryData, useGatedQuery } from "./gated-query";
+import { gatedSourceFetch, setGatedQueryData, useGatedQuery, useGatedStore } from "./gated-query";
 import { keepPreviousWhileSameScope } from "./keep-previous";
 import { getPrincipalGuard } from "./principal-guard";
 import { ApiStatusError } from "./query-client";
@@ -594,5 +595,93 @@ describe("REALTIME_SOURCES gating", () => {
     expect(gatedStore.getAccepted(source)).toBeUndefined();
     expect(client.getQueryData(queryKey)).toBeUndefined();
     guard.reset();
+  });
+
+  it("R2-3 (red-first): 200 muộn đi qua useGatedQuery thật sau 403 không bao giờ nằm lại trong QueryCache", async () => {
+    const resourceId = "ticket-r2-3-real-hook";
+    const ticketSource = REALTIME_SOURCES.deskTicket.source(resourceId);
+    const messagesSource = REALTIME_SOURCES.deskTicketMessages.source(resourceId);
+    const queryKey = ["r2-3-real-hook", resourceId] as const;
+    const late200 = Promise.withResolvers<{ title: string }>();
+    let started = false;
+
+    function HookProbe() {
+      const q = useGatedQuery({
+        source: ticketSource,
+        spec: REALTIME_SOURCES.deskTicket,
+        queryKey,
+        retry: false,
+        queryFn: async () => {
+          started = true;
+          return late200.promise;
+        },
+      });
+      return <div data-testid="r2-3-hook">{q.data?.title ?? "HIDDEN"}</div>;
+    }
+
+    const { client, gatedStore } = renderWithProviders(<HookProbe />);
+    await waitFor(() => expect(started).toBe(true));
+
+    // Nguồn anh em cùng cổng nhận 403 trong lúc useGatedQuery thật đang chờ 200 muộn.
+    await act(async () => {
+      await expect(
+        gatedSourceFetch(
+          gatedStore,
+          messagesSource,
+          () => Promise.reject(new DeskHttpError(403)),
+          { denyStatuses: REALTIME_SOURCES.deskTicketMessages.denyStatuses },
+        ),
+      ).rejects.toBeInstanceOf(DeskHttpError);
+    });
+    expect(screen.getByTestId("r2-3-hook")).toHaveTextContent("HIDDEN");
+
+    // Thả 200 muộn qua chính useGatedQuery thật rồi chờ toàn bộ microtask/Retryer hoàn tất.
+    await act(async () => {
+      late200.resolve({ title: "LATE-200-WRITTEN-TO-CACHE" });
+      await new Promise((r) => setTimeout(r, 25));
+    });
+
+    expect(screen.getByTestId("r2-3-hook")).toHaveTextContent("HIDDEN");
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+  });
+
+  it("R2-3 (red-first): setGatedQueryData không đọc fallback từ QueryCache chưa được chấp nhận", () => {
+    const source = REALTIME_SOURCES.deskIncident.source("inc-r2-3-no-fallback");
+    const queryKey = ["r2-3-no-fallback"] as const;
+    const { client, gatedStore } = renderWithProviders(<div />);
+
+    // Đặt dữ liệu chưa được gatedStore chấp nhận trực tiếp vào QueryCache.
+    client.setQueryData(queryKey, { title: "UNACCEPTED-CACHE-STALE" });
+
+    let observedPrev: { title: string } | undefined = { title: "SENTINEL" };
+    const result = setGatedQueryData<{ title: string }>(gatedStore, source, queryKey, (prev) => {
+      observedPrev = prev;
+      return prev ? { title: `PROMOTED:${prev.title}` } : undefined;
+    });
+
+    expect(observedPrev).toBeUndefined();
+    expect(result).toBeUndefined();
+    expect(gatedStore.getAccepted(source)).toBeUndefined();
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+  });
+
+  it("R2-4 (red-first): useGatedStore ném lỗi khi không bọc trong GatedStoreProvider", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    function BareConsumer() {
+      useGatedStore();
+      return <div>OK</div>;
+    }
+    try {
+      const bareClient = new QueryClient();
+      expect(() =>
+        render(
+          <QueryClientProvider client={bareClient}>
+            <BareConsumer />
+          </QueryClientProvider>,
+        ),
+      ).toThrow(/GatedStoreProvider/);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

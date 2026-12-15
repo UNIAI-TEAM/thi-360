@@ -412,3 +412,56 @@ it("R1-9 & R1-10: Detail đăng ký hub.subscribe trước GET đầu và gộp 
   await waitFor(() => expect(inFlight).toBe(0));
   expect(maxConcurrent).toBe(1);
 });
+
+it("R2-3 (red-first): /history 404 rồi recheck phiếu 503 phải xóa dữ liệu history/editable cũ khỏi QueryCache", async () => {
+  const ticketRow = {
+    version: 4,
+    queueId: "team-1",
+    ownerId: "student-1",
+    ownerName: "Minh An",
+    assignee: { realm: "APP" as const, id: "staff-1", displayName: "Staff", username: "desk.staff" },
+    ticket: {
+      ticketId: TICKET_ID,
+      code: "HT261215HISTCACHE",
+      state: "IN_PROGRESS" as const,
+      category: "OTHER" as const,
+      receivedAt: "2026-12-15T02:00:00Z",
+    },
+  };
+
+  const getTicket = vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue(ticketRow);
+  vi.spyOn(api, "listSupportDeskMessages").mockResolvedValue({
+    publicMessages: [{ kind: "INITIAL", messageId: "m-1", text: "Nội dung đọc được" }],
+    internalNotes: [],
+    nextCursor: undefined,
+  });
+  const getHistory = vi.spyOn(api, "getSupportTicketHistory").mockResolvedValue({
+    items: [
+      {
+        transitionId: "tr-hist-secret",
+        action: "ASSIGN",
+        occurredAt: "2026-12-15T02:10:00Z",
+        reason: "Lịch sử cần xóa khỏi cache",
+      },
+    ],
+  });
+
+  const { client } = renderWithProviders(<Detail id={TICKET_ID} />);
+  expect(await screen.findByText(/Lịch sử cần xóa khỏi cache/)).toBeVisible();
+
+  const detailKey = ["desk-ticket", user.realm, user.id, true, TICKET_ID] as const;
+  expect(client.getQueryData(detailKey)).toBeDefined();
+
+  // /history trả 404 và lượt recheck ticket trả 503 -> QueryCache của detailKey không còn giữ history/editable cũ.
+  getTicket
+    .mockResolvedValueOnce(ticketRow)
+    .mockRejectedValueOnce(new api.DeskHttpError(503));
+  getHistory.mockRejectedValueOnce(new api.DeskHttpError(404));
+
+  await act(async () => {
+    await client.refetchQueries({ queryKey: detailKey });
+  });
+
+  expect(screen.queryByText(/Lịch sử cần xóa khỏi cache/)).toBeNull();
+  expect(client.getQueryData(detailKey)).toBeUndefined();
+});

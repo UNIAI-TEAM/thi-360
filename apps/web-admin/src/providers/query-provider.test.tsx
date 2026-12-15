@@ -785,4 +785,141 @@ describe("QueryProvider: lỗi toàn cục", () => {
     expect(mismatchResult.kind).toBe("mismatch");
     expect(onMismatch).toHaveBeenCalledTimes(1);
   });
+
+  it("R2-1 (red-first, khe 1): phản hồi chủ B hoặc thiếu header đọc xong trước bind(A) không bao giờ được nhận vào GatedClientStore", async () => {
+    const guard = getPrincipalGuard();
+    guard.reset();
+    const client = new QueryClient();
+    const store = createGatedClientStore(client);
+    const disconnect = store.connectEpoch();
+    const source = REALTIME_SOURCES.dashOrdersAttention.source("r2-1-gap1");
+    const queryKey = ["r2-1-gap1"] as const;
+
+    const releaseAfterRead = Promise.withResolvers<void>();
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () =>
+      new Response(JSON.stringify({ totalAttentionOrders: 999, owner: "USER-B" }), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          [PRINCIPAL_HEADER_NAME]: "APP:u-B",
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      // Kịch bản 1a: phản hồi của USER-B đọc xong lúc unbound rồi bind(A) chạy trước khi gatedFetch tiếp tục.
+      const pending = store.gatedFetch(
+        source,
+        async () => {
+          const res = await createBrowserApiClient().GET("/api/v1/admin/orders/attention");
+          await releaseAfterRead.promise;
+          return res.data;
+        },
+        { queryKey },
+      );
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      guard.bind("APP:u-A");
+      releaseAfterRead.resolve();
+      await pending;
+
+      expect(store.getAccepted(source)).toBeUndefined();
+
+      // Kịch bản 1b: 1 GET đơn qua createBrowserApiClient().GET đua microtask với bind(A) (như P5d).
+      guard.reset();
+      const singleSource = REALTIME_SOURCES.dashOrdersAttention.source("r2-1-gap1-single");
+      const singleKey = ["r2-1-gap1-single"] as const;
+      const holdSingle = Promise.withResolvers<Response>();
+      fetchMock.mockImplementationOnce(async () => holdSingle.promise);
+
+      const singlePending = store.gatedFetch(
+        singleSource,
+        async () => {
+          const res = await createBrowserApiClient().GET("/api/v1/admin/orders/attention");
+          return res.data;
+        },
+        { queryKey: singleKey },
+      );
+
+      holdSingle.resolve(
+        new Response(JSON.stringify({ totalAttentionOrders: 777 }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            [PRINCIPAL_HEADER_NAME]: "APP:u-B",
+          },
+        }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      guard.bind("APP:u-A");
+      await singlePending;
+
+      expect(store.getAccepted(singleSource)).toBeUndefined();
+    } finally {
+      disconnect();
+      vi.unstubAllGlobals();
+      guard.reset();
+    }
+  });
+
+  it("R2-1 (red-first, khe 2): 200 muộn khởi phát unbound trước 404 cùng cổng không được hồi sinh sau bind(A)", async () => {
+    const guard = getPrincipalGuard();
+    guard.reset();
+    const client = new QueryClient();
+    const store = createGatedClientStore(client);
+    const disconnect = store.connectEpoch();
+
+    const ticketSource = REALTIME_SOURCES.deskTicket.source("t-r2-1-gap2");
+    const messagesSource = REALTIME_SOURCES.deskTicketMessages.source("t-r2-1-gap2");
+    const staleTicket = Promise.withResolvers<{ code: string }>();
+
+    try {
+      const pendingTicket = store.gatedFetch(ticketSource, () => staleTicket.promise);
+      await expect(
+        store.gatedFetch(messagesSource, () => Promise.reject(new ApiStatusError(404))),
+      ).rejects.toBeInstanceOf(ApiStatusError);
+      expect(store.isGateDenied(ticketSource)).toBe(true);
+
+      guard.bind("APP:u-A");
+      staleTicket.resolve({ code: "STALE-PRE-404-TICKET" });
+      await pendingTicket;
+
+      expect(store.getAccepted(ticketSource)).toBeUndefined();
+    } finally {
+      disconnect();
+      guard.reset();
+    }
+  });
+
+  it("R2-1 (red-first, khe 3): anh em 200 khởi phát unbound không được lọt qua sau 403 pre-bind và bind(A)", async () => {
+    const guard = getPrincipalGuard();
+    guard.reset();
+    const client = new QueryClient();
+    const store = createGatedClientStore(client);
+    const disconnect = store.connectEpoch();
+
+    const ticketSource = REALTIME_SOURCES.deskTicket.source("t-r2-1-gap3");
+    const messagesSource = REALTIME_SOURCES.deskTicketMessages.source("t-r2-1-gap3");
+    const preBindMessages = Promise.withResolvers<never>();
+    const preBindTicket = Promise.withResolvers<{ code: string }>();
+
+    try {
+      const pendingMessages = store.gatedFetch(messagesSource, () => preBindMessages.promise);
+      const pendingTicket = store.gatedFetch(ticketSource, () => preBindTicket.promise);
+
+      guard.bind("APP:u-A");
+      preBindMessages.reject(new ApiStatusError(403));
+      await expect(pendingMessages).rejects.toBeInstanceOf(ApiStatusError);
+
+      preBindTicket.resolve({ code: "LEAKED-DESPITE-403" });
+      await pendingTicket;
+
+      expect(store.getAccepted(ticketSource)).toBeUndefined();
+    } finally {
+      disconnect();
+      guard.reset();
+    }
+  });
 });

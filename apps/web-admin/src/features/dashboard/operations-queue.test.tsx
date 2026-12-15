@@ -308,3 +308,84 @@ it("R1-4: OperationsQueue grading counts 200 -> 403 -> 503 -> 200 ẩn phần ch
   expect(await screen.findByRole("link", { name: /Câu tự luận chờ chấm.*6/ })).toBeVisible();
   expect(await screen.findByText("Đề tự luận 2")).toBeVisible();
 });
+
+it("R2-2 (red-first): PendingCases Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại Page 1 (503) vẫn giữ ẩn", async () => {
+  let page0Mode: "200" | "503" = "200";
+  let page1Mode: "200" | "403" = "200";
+  const listOrdersSpy = vi.spyOn(orderApi, "listAdminOrders").mockImplementation(async (params) => {
+    if (params.page === 1) {
+      if (page1Mode === "403") throw new ApiStatusError(403, "forbidden", "FORBIDDEN");
+      return {
+        items: [
+          {
+            orderId: "ord-p2",
+            code: "ORD-PAGE-2",
+            productName: "Đơn trang 2",
+            paidAt: "2026-12-15T01:05:00Z",
+            createdAt: "2026-12-15T01:05:00Z",
+          },
+        ],
+        page: 1,
+        size: 5,
+        totalItems: 8,
+        totalPages: 2,
+      } as never;
+    }
+    if (page0Mode === "503") throw new ApiStatusError(503);
+    return {
+      items: [
+        {
+          orderId: "ord-p1",
+          code: "ORD-PAGE-1-SECRET",
+          productName: "Đơn bí mật trang 1",
+          paidAt: "2026-12-15T01:00:00Z",
+          createdAt: "2026-12-15T01:00:00Z",
+        },
+      ],
+      page: 0,
+      size: 5,
+      totalItems: 8,
+      totalPages: 2,
+    } as never;
+  });
+
+  vi.spyOn(gradingApi, "listGradingItems").mockResolvedValue({
+    items: [],
+    page: 0,
+    size: 5,
+    totalItems: 0,
+    totalPages: 0,
+  });
+
+  const { client } = renderWithProviders(<PendingCases orders grading />);
+  expect(await screen.findByText("ORD-PAGE-1-SECRET")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Trang 2" }));
+  expect(await screen.findByText("ORD-PAGE-2")).toBeVisible();
+
+  page1Mode = "403";
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["orders", "list"] });
+  });
+  await waitFor(() => expect(screen.queryByText("ORD-PAGE-2")).toBeNull());
+  expect(await screen.findByText("Không có quyền xem danh sách việc này")).toBeVisible();
+
+  // Quay lại trang 1 của cùng bộ lọc khi GET trả 503 (qua đổi chọn loại hồ sơ rồi quay lại) không được lộ ORD-PAGE-1-SECRET.
+  page0Mode = "503";
+  fireEvent.click(screen.getByRole("combobox", { name: "Loại hồ sơ" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Câu tự luận chờ chấm" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Loại hồ sơ" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Đã thu tiền chưa cấp quyền" }));
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  expect(screen.queryByText("ORD-PAGE-1-SECRET")).toBeNull();
+  expect(screen.getByText("Không có quyền xem danh sách việc này")).toBeVisible();
+  expect(
+    client
+      .getQueryCache()
+      .findAll({ queryKey: ["orders", "list"] })
+      .every((q) => q.state.data === undefined),
+  ).toBe(true);
+  expect(listOrdersSpy).toHaveBeenCalled();
+});
