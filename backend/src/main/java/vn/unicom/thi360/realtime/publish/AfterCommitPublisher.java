@@ -2,6 +2,7 @@ package vn.unicom.thi360.realtime.publish;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -26,6 +27,8 @@ import vn.unicom.thi360.realtime.spi.Signal;
 @Component
 public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
 
+    static final int MAX_BATCH_SIZE = 256;
+
     private static final Logger log = LoggerFactory.getLogger(AfterCommitPublisher.class);
     private static final long DROP_LOG_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(5);
 
@@ -33,10 +36,10 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
     private final PerfMarkSink perfMarkSink;
     private final Clock clock;
     private final SignalDropFilter dropFilter;
-    private final ArrayBlockingQueue<QueuedSignal> queue;
+    private final ArrayBlockingQueue<PerfMarkSink.Mark> queue;
     private final AtomicBoolean resyncPending = new AtomicBoolean(false);
     private final AtomicLong droppedCount = new AtomicLong(0);
-    private final AtomicLong lastWarnLogNanos = new AtomicLong(0);
+    private final AtomicLong lastWarnLogNanos = new AtomicLong(System.nanoTime() - DROP_LOG_INTERVAL_NANOS);
     private final AtomicBoolean running = new AtomicBoolean(true);
     private final Thread worker;
 
@@ -93,7 +96,7 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
         if (dropFilter != null && dropFilter.shouldDrop(signal.topic())) {
             return;
         }
-        if (!queue.offer(new QueuedSignal(signal, commitAt))) {
+        if (!queue.offer(new PerfMarkSink.Mark(signal, commitAt))) {
             long totalDropped = droppedCount.incrementAndGet();
             resyncPending.set(true);
             warnRateLimited("Realtime publish queue full; dropped signals so far: " + totalDropped, null);
@@ -101,37 +104,63 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
     }
 
     private void drainLoop() {
+        boolean interrupted = false;
         while (running.get() || !queue.isEmpty()) {
             try {
+                if (!running.get() && Thread.interrupted()) {
+                    interrupted = true;
+                }
                 maybePublishResync();
-                QueuedSignal item = resyncPending.get()
-                        ? queue.poll(50, TimeUnit.MILLISECONDS)
-                        : queue.poll(250, TimeUnit.MILLISECONDS);
-                if (item != null) {
-                    publishItem(item);
+                PerfMarkSink.Mark first = pollNext();
+                if (first != null) {
+                    List<PerfMarkSink.Mark> batch = new ArrayList<>();
+                    batch.add(first);
+                    queue.drainTo(batch, MAX_BATCH_SIZE - 1);
+                    publishBatch(batch);
                     maybePublishResync();
                 }
             } catch (InterruptedException ex) {
-                if (!running.get()) {
-                    Thread.currentThread().interrupt();
+                interrupted = true;
+                if (!running.get() && queue.isEmpty()) {
                     break;
                 }
             } catch (RuntimeException ex) {
                 warnRateLimited("Unexpected error in realtime publish worker", ex);
             }
         }
+        if (!running.get() && Thread.interrupted()) {
+            interrupted = true;
+        }
+        maybePublishResync();
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
-    private void publishItem(QueuedSignal item) {
-        try {
-            transport.publishSignals(List.of(item.signal()));
-        } catch (RuntimeException ex) {
-            warnRateLimited("Failed to publish realtime signal to bus", ex);
+    private PerfMarkSink.Mark pollNext() throws InterruptedException {
+        if (!running.get()) {
+            return queue.poll();
+        }
+        return resyncPending.get()
+                ? queue.poll(50, TimeUnit.MILLISECONDS)
+                : queue.poll(250, TimeUnit.MILLISECONDS);
+    }
+
+    private void publishBatch(List<PerfMarkSink.Mark> batch) {
+        List<Signal> signals = new ArrayList<>(batch.size());
+        for (PerfMarkSink.Mark item : batch) {
+            signals.add(item.signal());
         }
         try {
-            perfMarkSink.recordBatch(List.of(new PerfMarkSink.Mark(item.signal(), item.commitAt())));
+            transport.publishSignals(signals);
         } catch (RuntimeException ex) {
-            warnRateLimited("Failed to record realtime perf mark", ex);
+            resyncPending.set(true);
+            warnRateLimited("Failed to publish realtime signal batch to bus", ex);
+        }
+        try {
+            perfMarkSink.recordBatch(batch);
+        } catch (RuntimeException ex) {
+            warnRateLimited("Failed to record realtime perf marks", ex);
         }
     }
 
@@ -172,8 +201,6 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
             Thread.currentThread().interrupt();
         }
     }
-
-    private record QueuedSignal(Signal signal, Instant commitAt) {}
 
     private final class TxBatch implements TransactionSynchronization {
         private final Set<Signal> signals = new LinkedHashSet<>();

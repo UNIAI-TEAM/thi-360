@@ -69,9 +69,12 @@ class PerfMarkSinkTest {
         CountDownLatch releaseTransport = new CountDownLatch(1);
         CountDownLatch marksDone = new CountDownLatch(3);
 
-        when(listOps.rightPush(eq(PerfMarkSink.REDIS_KEY), anyString())).thenAnswer(inv -> {
-            written.add(inv.getArgument(1));
-            marksDone.countDown();
+        when(listOps.rightPushAll(eq(PerfMarkSink.REDIS_KEY), anyCollection())).thenAnswer(inv -> {
+            Collection<String> batch = inv.getArgument(1);
+            written.addAll(batch);
+            for (int i = 0; i < batch.size(); i++) {
+                marksDone.countDown();
+            }
             return (long) written.size();
         });
 

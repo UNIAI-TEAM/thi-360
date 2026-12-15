@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -44,22 +45,33 @@ public class PerfMarkSink {
         if (!isEnabled() || marks == null || marks.isEmpty()) {
             return;
         }
+        List<String> payloads = new ArrayList<>(marks.size());
         for (Mark mark : marks) {
             if (mark == null || mark.signal() == null || mark.commitAt() == null) {
                 continue;
             }
-            String matchKey = resolveMatchKey(mark.signal());
-            ObjectNode node = objectMapper.createObjectNode();
-            node.put("topic", mark.signal().topic().wireName());
-            node.put("matchKey", matchKey);
-            node.put("commitAt", mark.commitAt().toEpochMilli());
             try {
-                String json = objectMapper.writeValueAsString(node);
-                redisTemplate.opsForList().rightPush(REDIS_KEY, json);
+                payloads.add(encodeMark(mark.signal(), mark.commitAt()));
             } catch (JsonProcessingException | RuntimeException ex) {
-                log.atWarn().setCause(ex).log("Failed to write realtime perf mark");
+                log.atWarn().setCause(ex).log("Failed to encode realtime perf mark");
             }
         }
+        if (payloads.isEmpty()) {
+            return;
+        }
+        try {
+            redisTemplate.opsForList().rightPushAll(REDIS_KEY, payloads);
+        } catch (RuntimeException ex) {
+            log.atWarn().setCause(ex).log("Failed to write realtime perf marks");
+        }
+    }
+
+    private String encodeMark(Signal signal, Instant commitAt) throws JsonProcessingException {
+        ObjectNode node = objectMapper.createObjectNode();
+        node.put("topic", signal.topic().wireName());
+        node.put("matchKey", resolveMatchKey(signal));
+        node.put("commitAt", commitAt.toEpochMilli());
+        return objectMapper.writeValueAsString(node);
     }
 
     public static String resolveMatchKey(Signal signal) {
