@@ -316,4 +316,146 @@ describe("SupportGroupDetailView — Quản lý thành viên nhóm (AC-4)", () =
     );
     await waitFor(() => expect(depsTargetInactive.getSupportGroup).toHaveBeenCalledTimes(2));
   });
+
+  it("R1-1: đổi tên trên màn chi tiết gặp 409 VERSION_CONFLICT giữ nguyên chữ đang nhập + câu báo lỗi sau refetch và lưu lại gửi version mới", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+    let current = activeGroup({ version: 2 });
+    const getGroupMock = vi.fn(async () => current);
+    const updateMock = vi
+      .fn<SupportGroupsApiDeps["updateSupportGroup"]>()
+      .mockImplementationOnce(async () => {
+        current = { ...current, nameVi: "Tên server vừa cập nhật", version: 3 };
+        throw new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT");
+      })
+      .mockImplementationOnce(async (_id, body) => ({
+        ...current,
+        nameVi: body.nameVi,
+        nameEn: body.nameEn,
+        version: body.version + 1,
+      }));
+
+    renderDetail(makeDeps({ getSupportGroup: getGroupMock, updateSupportGroup: updateMock }));
+
+    await user.click(await screen.findByRole("button", { name: "Sửa tên" }));
+    const dialog = await screen.findByRole("dialog");
+    const nameVi = within(dialog).getByRole("textbox", { name: /Tên tiếng Việt/ });
+    await user.clear(nameVi);
+    await user.type(nameVi, "Hỗ trợ kỹ thuật nâng cao");
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
+
+    await waitFor(() => expect(getGroupMock).toHaveBeenCalledTimes(2));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+    expect(nameVi).toHaveValue("Hỗ trợ kỹ thuật nâng cao");
+
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
+    expect(updateMock).toHaveBeenNthCalledWith(1, GROUP_ID, {
+      nameVi: "Hỗ trợ kỹ thuật nâng cao",
+      nameEn: "Technical Support",
+      version: 2,
+    });
+    expect(updateMock).toHaveBeenNthCalledWith(2, GROUP_ID, {
+      nameVi: "Hỗ trợ kỹ thuật nâng cao",
+      nameEn: "Technical Support",
+      version: 3,
+    });
+  });
+
+  it("R1-3: rê chuột nút Gỡ khỏi nhóm chỉ hiện đúng 1 tooltip", async () => {
+    const user = userEvent.setup();
+    renderDetail(makeDeps());
+
+    const table = await screen.findByRole("table", { name: "Thành viên" });
+    const removeBtn = await within(table).findByRole("button", { name: "Gỡ minhanh khỏi nhóm" });
+
+    await user.hover(removeBtn);
+    await waitFor(() => {
+      const tooltips = screen.getAllByRole("tooltip");
+      expect(tooltips).toHaveLength(1);
+      expect(tooltips[0]).toHaveTextContent("Gỡ khỏi nhóm");
+    });
+  });
+
+  it("R1-4: xóa trắng ô tìm kiếm trong MemberPicker rồi gõ ký tự mới không gọi lại từ khóa cũ", async () => {
+    const user = userEvent.setup();
+    const searchMock = vi.fn<SupportGroupsApiDeps["searchSupportGroupMemberCandidates"]>(
+      async (_id, query) => {
+        if (!query) return CANDIDATES;
+        return CANDIDATES.filter((c) => c.username.includes(query));
+      },
+    );
+    renderDetail(makeDeps({ searchSupportGroupMemberCandidates: searchMock }));
+
+    await user.click(await screen.findByRole("button", { name: "Thêm thành viên" }));
+    const searchInput = await screen.findByRole("combobox", { name: "Chọn người để thêm" });
+
+    await user.type(searchInput, "quochung");
+    await waitFor(() => {
+      expect(searchMock).toHaveBeenCalledWith(GROUP_ID, "quochung", expect.any(AbortSignal));
+    });
+
+    await user.clear(searchInput);
+    await waitFor(() => {
+      expect(searchMock.mock.calls.at(-1)?.[1]).toBe("");
+    });
+
+    const callsBeforeTypeA = searchMock.mock.calls.length;
+    fireEvent.change(searchInput, { target: { value: "a" } });
+
+    const immediateQueries = searchMock.mock.calls.slice(callsBeforeTypeA).map((call) => call[1]);
+    expect(immediateQueries).not.toContain("quochung");
+
+    await waitFor(() => {
+      expect(searchMock).toHaveBeenCalledWith(GROUP_ID, "a", expect.any(AbortSignal));
+    });
+  });
+
+  it("R1-6: khi tải phiên lỗi trên màn chi tiết bấm Thử lại gọi lại loadSession và tải được nhóm", async () => {
+    const user = userEvent.setup();
+    const loadSession = vi
+      .fn<() => Promise<Session>>()
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce(ADMIN_SESSION);
+    const deps = makeDeps();
+
+    renderWithProviders(
+      <SessionProvider loadSession={loadSession}>
+        <SupportGroupDetailView groupId={GROUP_ID} deps={deps} />
+      </SessionProvider>,
+    );
+
+    expect(await screen.findByText("Chưa tải được thông tin nhóm")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
+
+    await waitFor(() => expect(loadSession).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("heading", { name: "Hỗ trợ kỹ thuật" })).toBeInTheDocument();
+  });
+
+  it("R1-8: đóng hộp xác nhận thêm thành viên trả focus về nút Thêm thành viên và nhấn Tab đóng hộp chọn", async () => {
+    const user = userEvent.setup();
+    renderDetail(makeDeps());
+
+    const addBtn = await screen.findByRole("button", { name: "Thêm thành viên" });
+    await user.click(addBtn);
+    const searchInput = await screen.findByRole("combobox", { name: "Chọn người để thêm" });
+    expect(searchInput).toHaveFocus();
+
+    await user.tab();
+    await waitFor(() => {
+      expect(screen.queryByRole("combobox", { name: "Chọn người để thêm" })).toBeNull();
+    });
+
+    await user.click(addBtn);
+    await user.click(await screen.findByRole("option", { name: /Phạm Quốc Hưng/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Hủy" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(addBtn).toHaveFocus();
+    });
+  });
 });

@@ -321,4 +321,100 @@ describe("SupportGroupsListView (AC-2 & AC-2a)", () => {
       );
     });
   });
+
+  it("R1-1: đổi tên gặp 409 VERSION_CONFLICT giữ nguyên chữ người dùng nhập cùng báo lỗi và lần lưu sau gửi version mới", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+    let groups = sampleGroups();
+    const listMock = vi.fn(async () => groups);
+    const updateMock = vi
+      .fn<SupportGroupsApiDeps["updateSupportGroup"]>()
+      .mockImplementationOnce(async () => {
+        groups = groups.map((g) =>
+          g.id === "22222222-2222-4222-8222-222222222222"
+            ? { ...g, nameVi: "Tên do người khác đổi", version: 3 }
+            : g,
+        );
+        throw new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT");
+      })
+      .mockImplementationOnce(async (id, body) => ({
+        ...(groups.find((g) => g.id === id) ?? groups[1]!),
+        nameVi: body.nameVi,
+        nameEn: body.nameEn,
+        version: body.version + 1,
+      }));
+
+    renderList(makeDeps({ listSupportGroups: listMock, updateSupportGroup: updateMock }));
+
+    const table = await screen.findByRole("table", { name: "Nhóm hỗ trợ" });
+    await user.click(
+      await within(table).findByRole("button", { name: "Sửa tên nhóm Hỗ trợ kỹ thuật" }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    const nameVi = within(dialog).getByRole("textbox", { name: /Tên tiếng Việt/ });
+    await user.clear(nameVi);
+    await user.type(nameVi, "Hỗ trợ kỹ thuật ca đêm");
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
+
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+    expect(nameVi).toHaveValue("Hỗ trợ kỹ thuật ca đêm");
+
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
+    expect(updateMock).toHaveBeenNthCalledWith(1, "22222222-2222-4222-8222-222222222222", {
+      nameVi: "Hỗ trợ kỹ thuật ca đêm",
+      nameEn: "Technical Support",
+      version: 2,
+    });
+    expect(updateMock).toHaveBeenNthCalledWith(2, "22222222-2222-4222-8222-222222222222", {
+      nameVi: "Hỗ trợ kỹ thuật ca đêm",
+      nameEn: "Technical Support",
+      version: 3,
+    });
+  });
+
+  it("R1-3: rê chuột nút Sửa tên chỉ hiện đúng 1 tooltip", async () => {
+    const user = userEvent.setup();
+    renderList(makeDeps());
+
+    const table = await screen.findByRole("table", { name: "Nhóm hỗ trợ" });
+    const renameBtn = await within(table).findByRole("button", {
+      name: "Sửa tên nhóm Tiếp nhận chung",
+    });
+
+    await user.hover(renameBtn);
+    await waitFor(() => {
+      const tooltips = screen.getAllByRole("tooltip");
+      expect(tooltips).toHaveLength(1);
+      expect(tooltips[0]).toHaveTextContent("Sửa tên");
+    });
+  });
+
+  it("R1-6: khi tải phiên lỗi hiện màn lỗi kèm nút Thử lại gọi lại loadSession thay vì trạng thái rỗng", async () => {
+    const user = userEvent.setup();
+    const loadSession = vi
+      .fn<() => Promise<Session>>()
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce(ADMIN_SESSION);
+    const deps = makeDeps();
+
+    renderWithProviders(
+      <SessionProvider loadSession={loadSession}>
+        <SupportGroupsListView deps={deps} />
+      </SessionProvider>,
+    );
+
+    expect(await screen.findByText("Chưa tải được danh sách nhóm")).toBeInTheDocument();
+    expect(screen.queryByText("Không tìm thấy nhóm nào")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thêm nhóm" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(loadSession).toHaveBeenCalledTimes(2));
+    const table = await screen.findByRole("table", { name: "Nhóm hỗ trợ" });
+    expect(await within(table).findByRole("link", { name: "Tiếp nhận chung" })).toBeInTheDocument();
+  });
 });

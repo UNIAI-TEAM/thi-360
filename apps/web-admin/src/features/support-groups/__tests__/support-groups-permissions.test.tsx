@@ -1,10 +1,14 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { RolesTab } from "@/features/rbac/components/roles-tab";
 import {
+  KNOWN_PERMISSION_CODES,
   resolveObjectName,
   resolvePermissionName,
   resolvePermissionShortName,
 } from "@/features/rbac/messages";
+import type { PermissionResponse, RoleDetailResponse, RoleSummaryResponse } from "@/features/rbac/types";
 import { SessionProvider } from "@/features/session/session-provider";
 import type { Session } from "@/features/session/types";
 import { filterNavigation, NAVIGATION } from "@/lib/navigation";
@@ -14,6 +18,12 @@ import { renderWithProviders } from "@/test/render";
 import type { SupportGroup, SupportGroupMember, SupportGroupsApiDeps } from "../api";
 import { SupportGroupDetailView } from "../group-detail";
 import { SupportGroupsListView } from "../group-list";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/rbac/roles",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 
 vi.mock("@/lib/api/client", () => ({
   createBrowserApiClient: () => ({
@@ -218,15 +228,188 @@ describe("Phân quyền màn Nhóm hỗ trợ và nhãn RBAC (AC-3)", () => {
     expect(within(table).getByRole("button", { name: "Gỡ minhanh khỏi nhóm" })).toBeEnabled();
   });
 
-  it("màn Vai trò có nhãn tiếng Việt và tiếng Anh rõ ràng cho nhóm quyền SUPPORT và quyền SUPPORT.MANAGE", () => {
+  it("màn Vai trò có nhãn tiếng Việt và tiếng Anh rõ ràng cho đủ bộ quyền SUPPORT (VIEW, MODIFY, MANAGE)", () => {
     const tVi = (key: string) => getMessagePath(viMessages.rbac as Record<string, unknown>, key);
     const tEn = (key: string) => getMessagePath(enMessages.rbac as Record<string, unknown>, key);
 
+    expect(KNOWN_PERMISSION_CODES).toContain("SUPPORT.VIEW");
+    expect(KNOWN_PERMISSION_CODES).toContain("SUPPORT.MODIFY");
+    expect(KNOWN_PERMISSION_CODES).toContain("SUPPORT.MANAGE");
+
     expect(resolveObjectName(tVi, "SUPPORT")).toBe("Hỗ trợ");
     expect(resolveObjectName(tEn, "SUPPORT")).toBe("Support");
+    expect(resolvePermissionName(tVi, "SUPPORT.VIEW")).toBe("Xem phiếu hỗ trợ");
+    expect(resolvePermissionName(tEn, "SUPPORT.VIEW")).toBe("View support tickets");
+    expect(resolvePermissionName(tVi, "SUPPORT.MODIFY")).toBe("Xử lý phiếu hỗ trợ");
+    expect(resolvePermissionName(tEn, "SUPPORT.MODIFY")).toBe("Handle support tickets");
     expect(resolvePermissionName(tVi, "SUPPORT.MANAGE")).toBe("Quản lý nhóm hỗ trợ");
     expect(resolvePermissionName(tEn, "SUPPORT.MANAGE")).toBe("Manage support teams");
     expect(resolvePermissionShortName(tVi, "SUPPORT.MANAGE")).toBe("Quản lý nhóm hỗ trợ");
     expect(resolvePermissionShortName(tEn, "SUPPORT.MANAGE")).toBe("Manage support teams");
+  });
+
+  it("R1-2: trang Vai trò ở cả hai nguồn quyền (fallback khi không có PERMISSION.VIEW và API listPermissions) chọn được SUPPORT.MANAGE và lưu lại không mất quyền SUPPORT.*", async () => {
+    const user = userEvent.setup();
+    const roleSummary: RoleSummaryResponse = {
+      id: "role-support-lead",
+      code: "SUPPORT_LEAD",
+      name: "Trưởng nhóm hỗ trợ",
+      description: "Phụ trách hỗ trợ",
+      access: "MANAGE",
+      status: "ACTIVE",
+      system: false,
+      permissionCount: 3,
+      userCount: 1,
+      version: 1,
+    };
+    const roleDetail: RoleDetailResponse = {
+      ...roleSummary,
+      permissionCodes: ["SUPPORT.VIEW", "SUPPORT.MODIFY", "SUPPORT.MANAGE"],
+      createdAt: "2026-12-15T00:00:00Z",
+      updatedAt: "2026-12-15T00:00:00Z",
+    };
+    const apiPermissions: PermissionResponse[] = [
+      {
+        id: "p-audit-view",
+        code: "AUDIT.VIEW",
+        bitIndex: 11,
+        groupCode: "AUDIT",
+        groupName: "Nhật ký",
+        name: "Xem nhật ký",
+        scope: "MANAGE",
+        roleCount: 1,
+        userCount: 1,
+      },
+      {
+        id: "p-sup-view",
+        code: "SUPPORT.VIEW",
+        bitIndex: 27,
+        groupCode: "SUPPORT",
+        groupName: "Hỗ trợ",
+        name: "Xem phiếu hỗ trợ",
+        scope: "MANAGE",
+        roleCount: 1,
+        userCount: 1,
+      },
+      {
+        id: "p-sup-modify",
+        code: "SUPPORT.MODIFY",
+        bitIndex: 28,
+        groupCode: "SUPPORT",
+        groupName: "Hỗ trợ",
+        name: "Xử lý phiếu hỗ trợ",
+        scope: "MANAGE",
+        roleCount: 1,
+        userCount: 1,
+      },
+      {
+        id: "p-sup-manage",
+        code: "SUPPORT.MANAGE",
+        bitIndex: 35,
+        groupCode: "SUPPORT",
+        groupName: "Hỗ trợ",
+        name: "Quản lý nhóm hỗ trợ",
+        scope: "MANAGE",
+        roleCount: 1,
+        userCount: 1,
+      },
+    ];
+
+    // Nguồn 1: fallback từ KNOWN_PERMISSION_CODES (người có ROLE.VIEW + ROLE.MODIFY nhưng không có PERMISSION.VIEW)
+    const fallbackSession: Session = {
+      id: "role-editor",
+      username: "role_editor",
+      fullName: "Quản trị vai trò",
+      realm: "APP",
+      access: "MANAGE",
+      homeUrl: "http://localhost:3001",
+      permissions: ["ROLE.VIEW", "ROLE.MODIFY"],
+    };
+    const fallbackUpdatePerms = vi.fn(async (_id: string, payload: { permissionCodes: string[] }) => ({
+      ...roleDetail,
+      permissionCodes: payload.permissionCodes,
+      version: roleDetail.version + 1,
+    }));
+    const fallbackRender = renderWithProviders(
+      <SessionProvider loadSession={async () => fallbackSession}>
+        <RolesTab
+          listRoles={async () => ({
+            items: [roleSummary],
+            page: 0,
+            size: 20,
+            totalElements: 1,
+            totalPages: 1,
+          })}
+          listPermissions={vi.fn(async () => [])}
+          roleDialogApi={{
+            getRole: async () => roleDetail,
+            updateRole: async () => roleDetail,
+            updateRolePermissions: fallbackUpdatePerms,
+          }}
+        />
+      </SessionProvider>,
+    );
+
+    const editBtn1 = await screen.findByRole("button", { name: "Sửa vai trò Trưởng nhóm hỗ trợ" });
+    await user.click(editBtn1);
+    const dialog1 = await screen.findByRole("dialog");
+    expect(within(dialog1).getByRole("checkbox", { name: "Cấp đối tượng Hỗ trợ" })).toBeChecked();
+    const manageCheckbox1 = within(dialog1).getByRole("checkbox", { name: "Quản lý nhóm hỗ trợ" });
+    expect(manageCheckbox1).toBeEnabled();
+    expect(manageCheckbox1).toBeChecked();
+
+    await user.click(within(dialog1).getByRole("checkbox", { name: "Cấp đối tượng Nhật ký" }));
+    await user.click(within(dialog1).getByRole("button", { name: "Lưu thay đổi" }));
+
+    await waitFor(() => expect(fallbackUpdatePerms).toHaveBeenCalledTimes(1));
+    expect(fallbackUpdatePerms.mock.calls[0]?.[1].permissionCodes).toEqual(
+      expect.arrayContaining(["SUPPORT.VIEW", "SUPPORT.MODIFY", "SUPPORT.MANAGE", "AUDIT.VIEW"]),
+    );
+    fallbackRender.unmount();
+
+    // Nguồn 2: từ API listPermissions (có PERMISSION.VIEW)
+    const fullSession: Session = {
+      ...fallbackSession,
+      permissions: ["ROLE.VIEW", "ROLE.MODIFY", "PERMISSION.VIEW"],
+    };
+    const apiUpdatePerms = vi.fn(async (_id: string, payload: { permissionCodes: string[] }) => ({
+      ...roleDetail,
+      permissionCodes: payload.permissionCodes,
+      version: roleDetail.version + 1,
+    }));
+    renderWithProviders(
+      <SessionProvider loadSession={async () => fullSession}>
+        <RolesTab
+          listRoles={async () => ({
+            items: [roleSummary],
+            page: 0,
+            size: 20,
+            totalElements: 1,
+            totalPages: 1,
+          })}
+          listPermissions={async () => apiPermissions}
+          roleDialogApi={{
+            getRole: async () => roleDetail,
+            updateRole: async () => roleDetail,
+            updateRolePermissions: apiUpdatePerms,
+          }}
+        />
+      </SessionProvider>,
+    );
+
+    const editBtn2 = await screen.findByRole("button", { name: "Sửa vai trò Trưởng nhóm hỗ trợ" });
+    await user.click(editBtn2);
+    const dialog2 = await screen.findByRole("dialog");
+    expect(within(dialog2).getByRole("checkbox", { name: "Cấp đối tượng Hỗ trợ" })).toBeChecked();
+    expect(within(dialog2).getByRole("checkbox", { name: "Quản lý nhóm hỗ trợ" })).toBeEnabled();
+    expect(within(dialog2).getByRole("checkbox", { name: "Quản lý nhóm hỗ trợ" })).toBeChecked();
+
+    await user.click(within(dialog2).getByRole("checkbox", { name: "Cấp đối tượng Nhật ký" }));
+    await user.click(within(dialog2).getByRole("button", { name: "Lưu thay đổi" }));
+
+    await waitFor(() => expect(apiUpdatePerms).toHaveBeenCalledTimes(1));
+    expect(apiUpdatePerms.mock.calls[0]?.[1].permissionCodes).toEqual(
+      expect.arrayContaining(["SUPPORT.VIEW", "SUPPORT.MODIFY", "SUPPORT.MANAGE", "AUDIT.VIEW"]),
+    );
   });
 });
