@@ -134,6 +134,14 @@ data class CardButtons(
 
     companion object {
         fun of(card: MyExamCard): CardButtons {
+            if (card.state == MyExamCard.State.UNKNOWN_DEFAULT_OPEN_API) {
+                return CardButtons(
+                    continueAttemptId = null,
+                    startEntitlementId = null,
+                    resultAttemptId = null,
+                    showHistory = false,
+                )
+            }
             val actions = card.actions
             val continueAttemptId = if (MyExamCard.Actions.CONTINUE in actions) {
                 card.activeAttemptId?.toString()

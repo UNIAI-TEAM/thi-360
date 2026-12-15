@@ -3170,7 +3170,8 @@
       "USER": "Tài khoản",
       "GRADING": "Chấm tự luận",
       "ANNOUNCEMENT": "Thông báo",
-      "SUPPORT": "Hỗ trợ"
+      "SUPPORT": "Hỗ trợ",
+      "REPORT": "Báo cáo"
     },
     "permissionUsers": {
       "assignMany": "Gán quyền này cho nhiều người",
@@ -3315,9 +3316,24 @@
         "shortName": "Xử lý phiếu hỗ trợ"
       },
       "SUPPORT_MANAGE": {
-        "description": "Tạo, đổi tên, tạm ngưng, mở lại, đặt nhóm tiếp nhận và xem thành viên nhóm hỗ trợ",
+        "description": "Tạo, đổi tên, tạm ngưng, mở lại, đặt nhóm tiếp nhận; xem, thêm và gỡ thành viên mọi nhóm hỗ trợ",
         "name": "Quản lý nhóm hỗ trợ",
         "shortName": "Quản lý nhóm hỗ trợ"
+      },
+      "REPORT_VIEW": {
+        "description": "Xem báo cáo trong phạm vi được cấp",
+        "name": "Xem báo cáo",
+        "shortName": "Xem báo cáo"
+      },
+      "REPORT_EXPORT": {
+        "description": "Xuất báo cáo trong phạm vi được cấp",
+        "name": "Xuất báo cáo",
+        "shortName": "Xuất báo cáo"
+      },
+      "REPORT_MANAGE": {
+        "description": "Cấp và thu hồi mọi nhóm báo cáo cho người khác; không tự mở số liệu báo cáo",
+        "name": "Quản lý nhóm báo cáo",
+        "shortName": "Quản lý nhóm báo cáo"
       }
     },
     "permissionsTab": {
@@ -12684,7 +12700,7 @@
       "membersErrorTitle": "Chưa tải được danh sách thành viên",
       "membersErrorDescription": "Vui lòng kiểm tra kết nối mạng rồi thử lại.",
       "footerManage": "Thêm hoặc gỡ thành viên ở đây cũng cập nhật nhóm hỗ trợ trên hồ sơ của người đó (tab Vai trò & quyền).",
-      "footerReadOnly": "Bạn đang ở chế độ chỉ xem. Để thêm hoặc gỡ thành viên, bạn cần quyền Gán vai trò, quyền Xem phiếu hỗ trợ và được giao nhóm này.",
+      "footerReadOnly": "Bạn đang ở chế độ chỉ xem. Để thêm hoặc gỡ thành viên, bạn cần quyền Gán vai trò và quyền Xem phiếu hỗ trợ.",
       "addConfirmTitle": "Thêm thành viên?",
       "addConfirmDescription": "{person} sẽ được thêm vào nhóm “{name}”. Người này xem được phiếu của nhóm khi có quyền Xem phiếu hỗ trợ.",
       "addConfirmButton": "Thêm vào nhóm",

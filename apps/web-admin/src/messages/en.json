@@ -3170,7 +3170,8 @@
       "USER": "Accounts",
       "GRADING": "Essay grading",
       "ANNOUNCEMENT": "Announcements",
-      "SUPPORT": "Support"
+      "SUPPORT": "Support",
+      "REPORT": "Reports"
     },
     "permissionUsers": {
       "assignMany": "Assign this permission to users",
@@ -3315,9 +3316,24 @@
         "shortName": "Handle support tickets"
       },
       "SUPPORT_MANAGE": {
-        "description": "Create, rename, suspend, reopen, set intake team, and view support team members",
+        "description": "Create, rename, suspend, reopen, set intake team, and view, add, or remove members across all support teams",
         "name": "Manage support teams",
         "shortName": "Manage support teams"
+      },
+      "REPORT_VIEW": {
+        "description": "View reports for assigned metric groups",
+        "name": "View reports",
+        "shortName": "View reports"
+      },
+      "REPORT_EXPORT": {
+        "description": "Export reports for assigned metric groups",
+        "name": "Export reports",
+        "shortName": "Export reports"
+      },
+      "REPORT_MANAGE": {
+        "description": "Grant and revoke all report groups for other users without granting access to report metrics",
+        "name": "Manage report groups",
+        "shortName": "Manage report groups"
       }
     },
     "permissionsTab": {
@@ -12684,7 +12700,7 @@
       "membersErrorTitle": "Could not load team members",
       "membersErrorDescription": "Please check your network connection and try again.",
       "footerManage": "Adding or removing members here also updates the support teams on their profile (Roles & permissions tab).",
-      "footerReadOnly": "You are in view-only mode. To add or remove members, you need Assign roles, View support tickets, and access to this team.",
+      "footerReadOnly": "You are in view-only mode. To add or remove members, you need Assign roles and View support tickets permissions.",
       "addConfirmTitle": "Add member?",
       "addConfirmDescription": "{person} will be added to “{name}”. They can view tickets in this team when they have View support tickets permission.",
       "addConfirmButton": "Add to team",

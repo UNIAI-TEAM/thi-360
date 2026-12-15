@@ -150,7 +150,9 @@ object Completion {
                 )
             }
 
-            AttemptItemView.QuestionType.QUESTION_SET -> CompletionDetail(ItemCompletion.Blank, 0, 0)
+            AttemptItemView.QuestionType.QUESTION_SET,
+            AttemptItemView.QuestionType.UNKNOWN_DEFAULT_OPEN_API,
+            -> CompletionDetail(ItemCompletion.Blank, 0, 0)
         }
     }
 

@@ -100,7 +100,7 @@ class PrepareScreenTest {
                     accessExpiresIn = 3600,
                     refreshExpiresIn = 86400,
                     mustChangePassword = false,
-                    accountId = "acc-prepare",
+                    accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID,
                     username = "hv01",
                 ),
             ),

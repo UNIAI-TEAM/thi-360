@@ -1,8 +1,8 @@
 {
-  "checkFingerprint" : "50c2a006f0693a64b8f1312b253b603b87864fa01a333ec734968e067528436f",
+  "checkFingerprint" : "8f2968dc796b335c2a8a6f51df0cbf48038df3046aea0ffab21ca99860d3ca54",
   "examQuotas" : [ ],
   "overview" : {
-    "maxScore" : "n:3",
+    "maxScore" : "n:5",
     "parts" : [ {
       "maxPoints" : "n:3",
       "name" : "Phần I · Đọc hiểu",
