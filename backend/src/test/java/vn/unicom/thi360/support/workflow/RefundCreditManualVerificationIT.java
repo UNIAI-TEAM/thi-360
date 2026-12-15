@@ -136,13 +136,12 @@ class RefundCreditManualVerificationIT extends RefundCreditFixture {
         assertThat(pendingStatus).isIn(409, 422);
 
         var reopened = recordedRefund(account.getId());
-        UUID originalTransition = jdbc.queryForObject(
-                "SELECT id FROM commerce.money_transition WHERE refund_id = ? AND kind = 'REFUND'",
-                UUID.class, reopened.refund());
         jdbc.update("""
-                INSERT INTO commerce.money_transition(id, payment_id, refund_id, kind, amount_vnd, corrects_id, occurred_at)
-                VALUES (?, ?, ?, 'REVERSAL', 50000, ?, now())
-                """, UUID.randomUUID(), reopened.payment(), reopened.refund(), originalTransition);
+                INSERT INTO commerce.money_transition(id, kind, payment_class, payment_id, order_id, refund_id, amount_vnd, occurred_at, corrects_id)
+                SELECT ?, 'REVERSAL', payment_class, payment_id, order_id, refund_id, amount_vnd, now(), id
+                FROM commerce.money_transition
+                WHERE refund_id = ? AND kind = 'REFUND'
+                """, UUID.randomUUID(), reopened.refund());
         JsonNode reopenedView = ok(read(accountant, reopened.path()));
         assertThat(reopenedView.required("status").asText()).isEqualTo("RECONCILIATION_REQUIRED");
         assertThat(reopenedView.required("canConfirm").asBoolean()).isFalse();
