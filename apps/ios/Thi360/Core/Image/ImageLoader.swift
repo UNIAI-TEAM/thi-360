@@ -281,19 +281,18 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
         return image
     }
 
-    func clearMemoryCache() {
+    func clearMemoryCache(includePublic: Bool = false) {
         cacheLock.withLock {
             authenticatedCache.removeAllObjects()
-            publicCache.removeAllObjects()
+            if includePublic {
+                publicCache.removeAllObjects()
+            }
             lastAuthenticatedEpoch = nil
         }
     }
 
     func onLogout(accountId: String) async throws {
-        cacheLock.withLock {
-            authenticatedCache.removeAllObjects()
-            lastAuthenticatedEpoch = nil
-        }
+        clearMemoryCache()
     }
 
     private func cachedImage(forKey cacheKey: NSString, authenticated: Bool) -> UIImage? {
