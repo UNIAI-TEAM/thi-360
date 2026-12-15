@@ -424,7 +424,9 @@ describe("Student session switching & principal binding (AC-5, AC-8)", () => {
 
     const peerBC = new MockBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
     peerBC.postMessage({ type: "session-opened", sessionEventId: "evt-b-2" });
+    await waitFor(() => expect(pendingRebindB).toBeNull());
     peerBC.postMessage({ type: "session-opened", sessionEventId: "evt-c-3" });
+    await waitFor(() => expect(pendingRebindC).toBeNull());
     peerBC.close();
 
     await act(async () => {

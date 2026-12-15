@@ -13,6 +13,7 @@ import { StudentWorkspaceMain } from "@/components/student-workspace";
 import { loadOptionalSession } from "@/features/session/api";
 import { useOptionalSession } from "@/features/session/use-optional-session";
 import { loadMyExams } from "@/features/my-exams/api";
+import { studentPrincipalGuard } from "@/lib/api/client";
 import { useListReturnHref } from "@/lib/list-return";
 import { DenialStoreProvider, useDenialStore } from "@/lib/realtime/gated-query";
 import { subscribeStudentSessionEvents } from "@/lib/realtime/session-sync";
@@ -20,7 +21,7 @@ import { type DenialStore } from "@thi360/web-kit/realtime";
 import { returnPath } from "./context";
 import { SupportList } from "./list";
 import { SupportForm } from "./support-form";
-import { SupportHttpError } from "@thi360/api-client";
+import { PrincipalMismatchError, SupportHttpError } from "@thi360/api-client";
 import { AttemptActive, IntakeDenied, isSessionDenial, openJournal, sessionMarker, supportApi, verifyOwner, type Category, type SupportApi } from "./submission";
 import { linkStyle, QueryNotice, SupportThread } from "./thread";
 
@@ -42,30 +43,54 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
   const t = useTranslations("supportFlow");
   const denialStore = useDenialStore();
   const [access, setAccess] = useState<Access>({ kind: "loading" });
+  const [suppressSharedHeader, setSuppressSharedHeader] = useState(false);
   const [epoch, bump] = useState(0);
   const lastOwnerIdRef = useRef<string | null>(null);
   const recheckRef = useRef<() => void>(() => {});
   useEffect(() => {
     let revision = 0;
-    function hide() { revision++; flushSync(() => setAccess({ kind: "loading" })); }
+    function hide() {
+      revision++;
+      const clear = () => {
+        setSuppressSharedHeader(true);
+        setAccess({ kind: "loading" });
+      };
+      try {
+        flushSync(clear);
+      } catch {
+        clear();
+      }
+    }
     async function check() {
       const n = ++revision;
       try {
+        const readSession = async () => {
+          try {
+            return await loadOptionalSession();
+          } catch (error) {
+            if (error instanceof PrincipalMismatchError && error.reason === "stale-epoch" && n === revision) {
+              return loadOptionalSession();
+            }
+            throw error;
+          }
+        };
         const before = sessionMarker();
-        let session = await loadOptionalSession();
+        let session = await readSession();
         // Refresh can rotate the marker. Authenticate the replacement before exposing cached data.
         const marker = sessionMarker();
-        if (before !== marker) session = await loadOptionalSession();
+        if (before !== marker) session = await readSession();
         if (marker !== sessionMarker()) throw new Error();
         if (n !== revision) return;
         if (!session || session.access !== "EXAM" || session.realm !== "APP") {
           lastOwnerIdRef.current = null;
+          setSuppressSharedHeader(true);
           setAccess({ kind: "guest" });
         } else {
           if (lastOwnerIdRef.current !== null && lastOwnerIdRef.current !== session.id) {
             denialStore.reset();
           }
           lastOwnerIdRef.current = session.id;
+          setSuppressSharedHeader(false);
           setAccess({ kind: "user", value: { session, marker } });
         }
       } catch { if (n === revision) setAccess({ kind: "error" }); }
@@ -83,25 +108,41 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
     }
     const cookies = "cookieStore" in window ? window.cookieStore : null;
     cookies?.addEventListener("change", changed);
+    const unsubMismatch = studentPrincipalGuard.onMismatch(() => {
+      lastOwnerIdRef.current = null;
+      studentPrincipalGuard.reset();
+      denialStore.reset();
+      hide();
+      void check();
+    });
     const unsubSession = subscribeStudentSessionEvents((event) => {
       if (event.type === "session-logged-out") {
+        revision++;
         lastOwnerIdRef.current = null;
         denialStore.reset();
-        setAccess({ kind: "guest" });
+        const clearGuest = () => {
+          setSuppressSharedHeader(true);
+          setAccess({ kind: "guest" });
+        };
+        try {
+          flushSync(clearGuest);
+        } catch {
+          clearGuest();
+        }
       } else {
         hide();
         void check();
       }
     });
     document.addEventListener("visibilitychange", visible); window.addEventListener("pagehide", hide); window.addEventListener("pageshow", restored);
-    return () => { revision++; unsubSession(); cookies?.removeEventListener("change", changed); document.removeEventListener("visibilitychange", visible); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", restored); };
+    return () => { revision++; unsubMismatch(); unsubSession(); cookies?.removeEventListener("change", changed); document.removeEventListener("visibilitychange", visible); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", restored); };
   }, [denialStore, epoch]);
   const onMarkerRotated = useCallback(() => {
     recheckRef.current();
   }, []);
   const shared = useOptionalSession();
   const account: HeaderAccount = access.kind === "user" ? { kind: "user", session: access.value.session }
-    : access.kind === "loading" && shared.data ? { kind: "user", session: shared.data }
+    : access.kind === "loading" && !suppressSharedHeader && shared.data ? { kind: "user", session: shared.data }
     : { kind: access.kind === "loading" ? "loading" : "guest" };
   return <div className="student-workspace min-h-screen bg-page text-text"><StudentHeader skipTo="#student-work" account={account}/>
     <StudentWorkspaceMain>{access.kind === "user" ? <Owned key={JSON.stringify([access.value.session.id, access.value.marker])} identity={access.value} screen={screen}

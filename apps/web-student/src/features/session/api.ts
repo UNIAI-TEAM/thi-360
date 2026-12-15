@@ -63,7 +63,10 @@ export type RebindSessionResult =
   | { readonly kind: "session"; readonly session: StudentSession; readonly principal: string | null }
   | { readonly kind: "guest" };
 
-export async function loadSessionForRebind(sessionEventId?: string): Promise<RebindSessionResult> {
+export async function loadSessionForRebind(
+  sessionEventId?: string,
+  shouldBind: () => boolean = () => true,
+): Promise<RebindSessionResult> {
   const client = createUnboundApiClient();
   const { data, error, response } = await client.GET("/api/v1/me");
   if (response.status === 401) {
@@ -73,7 +76,7 @@ export async function loadSessionForRebind(sessionEventId?: string): Promise<Reb
     throw toApiStatusError(response.status, error);
   }
   const principal = readPrincipalFromResponse(response);
-  if (principal !== null) {
+  if (principal !== null && shouldBind()) {
     studentPrincipalGuard.bind(principal, sessionEventId);
   }
   return { kind: "session", session: data, principal };

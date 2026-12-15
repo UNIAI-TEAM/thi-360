@@ -51,21 +51,21 @@ function emitEpoch(nextEpoch: number): void {
   }
 }
 
-export const studentPrincipalGuard: PrincipalGuard = {
-  current: () => rawPrincipalGuard.current(),
-  epoch: () => rawPrincipalGuard.epoch(),
-  sessionEventId: () => rawPrincipalGuard.sessionEventId(),
-  bind(value: string, sessionEventId?: string) {
-    rawPrincipalGuard.bind(value, sessionEventId);
-    emitEpoch(rawPrincipalGuard.epoch());
-  },
-  reset() {
-    rawPrincipalGuard.reset();
-    emitEpoch(rawPrincipalGuard.epoch());
-  },
-  middleware: rawPrincipalGuard.middleware,
-  onMismatch: (listener) => rawPrincipalGuard.onMismatch(listener),
+const originalBind = rawPrincipalGuard.bind.bind(rawPrincipalGuard);
+const originalReset = rawPrincipalGuard.reset.bind(rawPrincipalGuard);
+
+rawPrincipalGuard.bind = (value: string, sessionEventId?: string) => {
+  originalBind(value, sessionEventId);
+  emitEpoch(rawPrincipalGuard.epoch());
 };
+
+rawPrincipalGuard.reset = () => {
+  originalReset();
+  emitEpoch(rawPrincipalGuard.epoch());
+};
+
+// Keep the single object reference registered in packages/api-client's internal WeakMaps.
+export const studentPrincipalGuard: PrincipalGuard = rawPrincipalGuard;
 
 export function onStudentPrincipalEpochChange(listener: (epoch: number) => void): () => void {
   epochListeners.add(listener);

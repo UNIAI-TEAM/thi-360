@@ -1,6 +1,6 @@
 "use client";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { openEventStream, PrincipalMismatchError } from "@thi360/api-client";
 import { notify, Toaster } from "@thi360/ui";
 import {
@@ -21,6 +21,7 @@ import { buildLoginUrl } from "@thi360/web-kit/redirect";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   clearSessionBestEffort,
   loadSessionForRebind,
@@ -60,6 +61,25 @@ function clearAllQueryData(client: QueryClient): void {
       fetchStatus: "idle",
       isInvalidated: true,
     });
+  }
+}
+
+function flushClearAllQueryData(client: QueryClient, setOptionalGuest = false): void {
+  const apply = () => {
+    notifyManager.setScheduler((cb) => cb());
+    try {
+      clearAllQueryData(client);
+      if (setOptionalGuest && client.getQueryCache().find({ queryKey: OPTIONAL_SESSION_QUERY_KEY })) {
+        client.setQueryData(OPTIONAL_SESSION_QUERY_KEY, null);
+      }
+    } finally {
+      notifyManager.setScheduler((cb) => setTimeout(cb, 0));
+    }
+  };
+  try {
+    flushSync(apply);
+  } catch {
+    apply();
   }
 }
 
@@ -149,7 +169,9 @@ export function QueryProvider({
       }),
   );
 
-  const switchInFlightRef = useRef<Promise<void> | null>(null);
+  const reconcileSeqRef = useRef(0);
+  const reconcilingCountRef = useRef(0);
+  const staleRetryEpochByQueryRef = useRef(new WeakMap<object, number>());
 
   useEffect(() => {
     recoveryRef.current ??= createUnauthorizedRecovery({
@@ -158,6 +180,7 @@ export function QueryProvider({
       getErrorStatus,
       onReload: (url) => navigateRef.current(url),
       onRedirectLogin: (currentHref) => {
+        reconcileSeqRef.current += 1;
         activeHubRef.current?.notifyLogout();
         studentPrincipalGuard.reset();
         denialStore.reset();
@@ -166,17 +189,29 @@ export function QueryProvider({
     });
     const recovery = recoveryRef.current;
 
-    const reconcileSession = (sessionEventId?: string) => {
-      if (switchInFlightRef.current) return switchInFlightRef.current;
+    const clearSessionSynchronously = (setOptionalGuest = false) => {
+      studentPrincipalGuard.reset();
+      denialStore.reset();
+      activeHubRef.current?.notifyLogout();
+      flushClearAllQueryData(client, setOptionalGuest);
+    };
 
-      const task = (async () => {
+    const reconcileSession = (sessionEventId?: string) => {
+      const seq = ++reconcileSeqRef.current;
+      reconcilingCountRef.current += 1;
+      clearSessionSynchronously();
+
+      return (async () => {
         await client.cancelQueries();
-        clearAllQueryData(client);
-        studentPrincipalGuard.reset();
-        denialStore.reset();
+        if (seq !== reconcileSeqRef.current) return;
 
         try {
-          const result = await loadSessionForRebind(sessionEventId);
+          const result = await loadSessionForRebind(
+            sessionEventId,
+            () => seq === reconcileSeqRef.current,
+          );
+          if (seq !== reconcileSeqRef.current) return;
+
           if (result.kind === "session") {
             activeHubRef.current?.notifySessionChange(
               studentPrincipalGuard.sessionEventId() ?? sessionEventId,
@@ -205,11 +240,8 @@ export function QueryProvider({
           // Transient error during rebind; preserve current location without clearing cookies.
         }
       })().finally(() => {
-        switchInFlightRef.current = null;
+        reconcilingCountRef.current = Math.max(0, reconcilingCountRef.current - 1);
       });
-
-      switchInFlightRef.current = task;
-      return task;
     };
 
     const unsubMismatch = studentPrincipalGuard.onMismatch(() => {
@@ -221,14 +253,9 @@ export function QueryProvider({
         void reconcileSession(event.sessionEventId);
         return;
       }
-      studentPrincipalGuard.reset();
-      denialStore.reset();
-      activeHubRef.current?.notifyLogout();
+      reconcileSeqRef.current += 1;
+      clearSessionSynchronously(true);
       void client.cancelQueries();
-      clearAllQueryData(client);
-      if (client.getQueryCache().find({ queryKey: OPTIONAL_SESSION_QUERY_KEY })) {
-        client.setQueryData(OPTIONAL_SESSION_QUERY_KEY, null);
-      }
     });
 
     const handleError = (error: unknown, isRealtimeQuery: boolean) => {
@@ -256,7 +283,21 @@ export function QueryProvider({
 
     const unsubQuery = client.getQueryCache().subscribe((event) => {
       if (event.type === "updated" && event.action.type === "error") {
-        handleError(event.action.error, isRealtimeManagedQuery(event.query));
+        const error = event.action.error;
+        if (
+          error instanceof PrincipalMismatchError &&
+          error.reason === "stale-epoch" &&
+          reconcilingCountRef.current === 0 &&
+          studentPrincipalGuard.current() !== null
+        ) {
+          const currentEpoch = studentPrincipalGuard.epoch();
+          if (staleRetryEpochByQueryRef.current.get(event.query) !== currentEpoch) {
+            staleRetryEpochByQueryRef.current.set(event.query, currentEpoch);
+            void event.query.fetch();
+          }
+          return;
+        }
+        handleError(error, isRealtimeManagedQuery(event.query));
       }
     });
     const unsubMutation = client.getMutationCache().subscribe((event) => {
@@ -270,7 +311,7 @@ export function QueryProvider({
       unsubQuery();
       unsubMutation();
     };
-  }, [client, denialStore, forbiddenMessage, guard, pathname, router]);
+  }, [client, denialStore, forbiddenMessage, guard, router]);
 
   return (
     <QueryClientProvider client={client}>

@@ -1,12 +1,10 @@
 "use client";
 
 import {
-  QueryClientContext,
   useInfiniteQuery,
   useQuery,
   type DefaultError,
   type InfiniteData,
-  type QueryClient,
   type QueryKey,
   type UseInfiniteQueryOptions,
   type UseInfiniteQueryResult,
@@ -14,7 +12,6 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 import {
-  createDenialStore,
   useRealtimeHealth,
   type DenialRecord,
   type DenialSource,
@@ -27,7 +24,6 @@ import {
   useContext,
   useEffect,
   useRef,
-  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -51,20 +47,6 @@ export function isRealtimeManagedQuery(query: { meta?: Record<string, unknown> }
 }
 
 const DenialStoreContext = createContext<DenialStore | null>(null);
-const fallbackStoresByClient = new WeakMap<QueryClient, DenialStore>();
-
-function createStudentDenialStore(): DenialStore {
-  return createDenialStore({ epoch: () => studentPrincipalGuard.epoch() });
-}
-
-export function getDenialStoreForQueryClient(client: QueryClient): DenialStore {
-  let store = fallbackStoresByClient.get(client);
-  if (!store) {
-    store = createStudentDenialStore();
-    fallbackStoresByClient.set(client, store);
-  }
-  return store;
-}
 
 export function DenialStoreProvider({
   store,
@@ -78,21 +60,26 @@ export function DenialStoreProvider({
 
 export function useDenialStore(): DenialStore {
   const fromContext = useContext(DenialStoreContext);
-  const queryClient = useContext(QueryClientContext);
-  const [localStore] = useState<DenialStore>(() => createStudentDenialStore());
-
-  if (fromContext) return fromContext;
-  if (queryClient) return getDenialStoreForQueryClient(queryClient);
-  return localStore;
+  if (!fromContext) {
+    throw new Error("useDenialStore must be used within DenialStoreProvider");
+  }
+  return fromContext;
 }
 
-export function useDenialState(source: DenialSource | null): {
+export function useDenialState(
+  source: DenialSource | null,
+  providedStore?: DenialStore,
+): {
   isDenied: boolean;
   denial: DenialRecord | null;
   isGateDenied: boolean;
   gateDenial: DenialRecord | null;
 } {
-  const store = useDenialStore();
+  const contextStore = useContext(DenialStoreContext);
+  const store = providedStore ?? contextStore;
+  if (!store) {
+    throw new Error("useDenialState must be used within DenialStoreProvider");
+  }
   useSyncExternalStore(
     (onStoreChange) => {
       const unsubStore = store.subscribe(onStoreChange);
@@ -178,7 +165,7 @@ export function useGatedQuery<
     },
   });
 
-  const { isDenied, denial } = useDenialState(source);
+  const { isDenied, denial } = useDenialState(source, store);
 
   if (isDenied && denial) {
     const resolvedError = (
@@ -262,7 +249,7 @@ export function useGatedInfiniteQuery<
     },
   });
 
-  const { isDenied, denial } = useDenialState(source);
+  const { isDenied, denial } = useDenialState(source, store);
 
   if (isDenied && denial) {
     const resolvedError = (

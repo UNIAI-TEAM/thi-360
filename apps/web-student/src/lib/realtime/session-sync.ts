@@ -18,11 +18,16 @@ function generateEventId(): string {
   return `ss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${seq}`;
 }
 
+const TAB_ID = generateEventId();
+
+type WireSessionSyncMessage = StudentSessionSyncEvent & { readonly senderTabId?: string };
+
 function broadcastEvent(event: StudentSessionSyncEvent): void {
   if (typeof globalThis.BroadcastChannel !== "function") return;
   try {
     const channel = new globalThis.BroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
-    channel.postMessage(event);
+    const wire: WireSessionSyncMessage = { ...event, senderTabId: TAB_ID };
+    channel.postMessage(wire);
     channel.close();
   } catch {
     // Ignore BroadcastChannel unavailability in restricted browser contexts.
@@ -48,7 +53,7 @@ export function notifyStudentSessionLoggedOut(): void {
   emitLocal(event);
 }
 
-function isStudentSessionSyncEvent(value: unknown): value is StudentSessionSyncEvent {
+function isStudentSessionSyncEvent(value: unknown): value is WireSessionSyncMessage {
   if (typeof value !== "object" || value === null || !("type" in value)) return false;
   if (value.type === "session-logged-out") return true;
   return (
@@ -63,9 +68,13 @@ export function subscribeStudentSessionEvents(listener: SessionEventListener): (
   localListeners.add(listener);
   let channel: BroadcastChannel | null = null;
   const onMessage = (message: MessageEvent) => {
-    if (isStudentSessionSyncEvent(message.data)) {
-      listener(message.data);
-    }
+    if (!isStudentSessionSyncEvent(message.data)) return;
+    if (message.data.senderTabId === TAB_ID) return;
+    listener(
+      message.data.type === "session-opened"
+        ? { type: "session-opened", sessionEventId: message.data.sessionEventId }
+        : { type: "session-logged-out" },
+    );
   };
   if (typeof globalThis.BroadcastChannel === "function") {
     try {

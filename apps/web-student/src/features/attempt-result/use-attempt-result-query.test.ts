@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
-import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { createDenialStore, RealtimeProvider } from "@thi360/web-kit/realtime";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { studentPrincipalGuard } from "@/lib/api/client";
+import { DenialStoreProvider } from "@/lib/realtime/gated-query";
 import { createFakeRealtimeHub, createTestRealtimeHub } from "@/lib/realtime/test-hub";
 import {
   ESSAY_AI_POLL_INTERVAL_MS,
@@ -43,11 +45,16 @@ function setVisibility(state: DocumentVisibilityState) {
 
 function makeWrapper(hub: ReturnType<typeof createFakeRealtimeHub>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const store = createDenialStore({ epoch: () => studentPrincipalGuard.epoch() });
   return function Wrapper({ children }: { children: ReactNode }) {
     return createElement(
       QueryClientProvider,
       { client },
-      createElement(RealtimeProvider, { hub }, children),
+      createElement(
+        DenialStoreProvider,
+        { store },
+        createElement(RealtimeProvider, { hub }, children),
+      ),
     );
   };
 }
@@ -339,11 +346,16 @@ describe("useAttemptResultQuery realtime, deadline debt & #35 (AC-1, AC-2)", () 
       .mockResolvedValue(makeResult({ attemptId: "att-r1-8", state: "GRADING" }));
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const store = createDenialStore({ epoch: () => studentPrincipalGuard.epoch() });
     const Wrapper = ({ children }: { children: ReactNode }) =>
       createElement(
         QueryClientProvider,
         { client },
-        createElement(RealtimeProvider, { hub }, children),
+        createElement(
+          DenialStoreProvider,
+          { store },
+          createElement(RealtimeProvider, { hub }, children),
+        ),
       );
 
     const { result, unmount } = renderHook(
