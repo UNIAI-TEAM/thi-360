@@ -726,6 +726,126 @@ final class AvatarEditorModelTests: XCTestCase {
             }
         }
     }
+
+    func testFocusMatchesDistinguishesAllAdjacentThousandthPairsAndReconcilesBoundary() async throws {
+        for i in 0..<1_000 {
+            let a = AvatarFocusPoint(x: Double(i) / 1_000.0, y: 0.5)
+            let b = AvatarFocusPoint(x: Double(i + 1) / 1_000.0, y: 0.5)
+            XCTAssertFalse(a.matches(b), "Adjacent thousandths \(a.x) and \(b.x) must not match")
+        }
+
+        let sourceUrl = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000010"
+        let baseProfile = AccountProfile(
+            username: "student.demo",
+            fullName: "Nguyễn Minh Anh",
+            email: "student.demo@thi360.vn",
+            emailVerified: false,
+            phone: "0912345678",
+            avatarAssetId: "00000000-0000-7000-8000-000000000001",
+            avatarUrl: "/api/v1/avatars/00000000-0000-7000-8000-000000000001",
+            avatarSourceUrl: sourceUrl,
+            avatarFocus: AvatarFocusPoint(x: 0.0, y: 0.5)
+        )
+        let unchangedJSON = try ProfileFixtureHelper.mutateJSON("me-profile-200-with-avatar-source.json") { dict in
+            dict["avatarAssetId"] = "00000000-0000-7000-8000-000000000001"
+            dict["avatarUrl"] = "/api/v1/avatars/00000000-0000-7000-8000-000000000001"
+            dict["avatarSourceUrl"] = sourceUrl
+            dict["avatarFocus"] = ["x": 0.0, "y": 0.5]
+        }
+        let probe = AvatarEditorURLProtocolHarness()
+        defer { probe.reset() }
+        probe.setHandler { req in
+            if req.httpMethod == "PUT" { throw URLError(.networkConnectionLost) }
+            return (200, ["Content-Type": "application/json"], unchangedJSON)
+        }
+        var outcome: AvatarEditorOutcome?
+        let image = try XCTUnwrap(UIImage(data: ProfileFixtureHelper.makeSamplePNG(width: 400, height: 200)))
+        let model = AvatarEditorModel(
+            profile: baseProfile,
+            sourceImage: image,
+            sourceUrl: sourceUrl,
+            assetId: "00000000-0000-7000-8000-000000000001",
+            profileService: probe.makeProfileService()
+        ) { outcome = $0 }
+        model.updateFocus(AvatarFocusPoint(x: 0.001, y: 0.5))
+
+        await model.save()
+
+        XCTAssertNil(outcome)
+        XCTAssertEqual(model.saveState, .retryableError)
+    }
+
+    func testSave409AvatarChangedWhenAvatarRemovedOrSourceMissingElsewhereUsesAccurateOutcome() async throws {
+        let initialData = try ContractFixtureLoader.loadApiFixture("me-profile-200-with-avatar-source.json")
+        let changed409 = try ContractFixtureLoader.loadApiFixture("me-avatar-focus-409-changed.json")
+        let removedProfileData = try ContractFixtureLoader.loadApiFixture("me-profile-200.json")
+        let noSourceProfileData = try ContractFixtureLoader.loadApiFixture("me-avatar-put-200.json")
+        let sourcePNG = try ProfileFixtureHelper.makeSamplePNG(width: 200, height: 400)
+
+        do {
+            let getCount = LockedCounter()
+            let probe = AvatarEditorURLProtocolHarness()
+            defer { probe.reset() }
+            probe.setHandler { req in
+                let path = req.url?.path ?? ""
+                let method = req.httpMethod ?? "GET"
+                if method == "GET", path == "/api/v1/me/profile" {
+                    let data = getCount.incrementAndGet() == 1 ? initialData : removedProfileData
+                    return (200, ["Content-Type": "application/json"], data)
+                }
+                if method == "GET", path.hasPrefix("/api/v1/me/avatar/source/") {
+                    return (200, ["Content-Type": "image/png"], sourcePNG)
+                }
+                if method == "PUT", path == "/api/v1/me/avatar/focus" {
+                    return (409, ["Content-Type": "application/json"], changed409)
+                }
+                return (404, ["Content-Type": "application/json"], Data("{}".utf8))
+            }
+
+            let (accountVM, profileVM) = probe.makeViewModels()
+            await accountVM.loadProfile()
+            await profileVM.beginAdjustAvatar(locale: .vi)
+            let editor = try XCTUnwrap(profileVM.activeAvatarEditor)
+            await editor.save()
+
+            XCTAssertNil(profileVM.activeAvatarEditor)
+            XCTAssertEqual(profileVM.profile?.hasAvatar, false)
+            XCTAssertNil(
+                profileVM.avatarNotice,
+                "409 AVATAR_CHANGED after avatar was deleted elsewhere must not show 'adjust current picture' notice"
+            )
+        }
+
+        do {
+            let getCount = LockedCounter()
+            let probe = AvatarEditorURLProtocolHarness()
+            defer { probe.reset() }
+            probe.setHandler { req in
+                let path = req.url?.path ?? ""
+                let method = req.httpMethod ?? "GET"
+                if method == "GET", path == "/api/v1/me/profile" {
+                    let data = getCount.incrementAndGet() == 1 ? initialData : noSourceProfileData
+                    return (200, ["Content-Type": "application/json"], data)
+                }
+                if method == "GET", path.hasPrefix("/api/v1/me/avatar/source/") {
+                    return (200, ["Content-Type": "image/png"], sourcePNG)
+                }
+                if method == "PUT", path == "/api/v1/me/avatar/focus" {
+                    return (409, ["Content-Type": "application/json"], changed409)
+                }
+                return (404, ["Content-Type": "application/json"], Data("{}".utf8))
+            }
+
+            let (accountVM, profileVM) = probe.makeViewModels()
+            await accountVM.loadProfile()
+            await profileVM.beginAdjustAvatar(locale: .vi)
+            let editor = try XCTUnwrap(profileVM.activeAvatarEditor)
+            await editor.save()
+
+            XCTAssertNil(profileVM.activeAvatarEditor)
+            XCTAssertEqual(profileVM.avatarNotice?.messageKey, "account.profile.avatar.editor.sourceMissing")
+        }
+    }
 }
 
 private final class LockedFlag: @unchecked Sendable {

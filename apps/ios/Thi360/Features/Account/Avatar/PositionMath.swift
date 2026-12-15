@@ -19,15 +19,23 @@ struct AvatarFocusPoint: Codable, Equatable, Hashable, Sendable {
         self.init(x: rawX, y: rawY)
     }
 
+    var milliX: Int {
+        Int((x * 1_000).rounded())
+    }
+
+    var milliY: Int {
+        Int((y * 1_000).rounded())
+    }
+
     func roundedTo3Decimals() -> AvatarFocusPoint {
         AvatarFocusPoint(
-            x: (x * 1_000).rounded() / 1_000,
-            y: (y * 1_000).rounded() / 1_000
+            x: Double(milliX) / 1_000.0,
+            y: Double(milliY) / 1_000.0
         )
     }
 
     func matches(_ other: AvatarFocusPoint) -> Bool {
-        roundedTo3Decimals() == other.roundedTo3Decimals()
+        milliX == other.milliX && milliY == other.milliY
     }
 
     var percentX: Int {

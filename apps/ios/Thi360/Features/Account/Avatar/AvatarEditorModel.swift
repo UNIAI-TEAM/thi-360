@@ -138,8 +138,16 @@ final class AvatarEditorModel: Identifiable {
             onComplete(.saved(updated))
         case .failure(.avatarChanged):
             let reloaded = try? await profileService.fetchProfile()
-            saveState = .changed
-            onComplete(.changed(reloadedProfile: reloaded))
+            if let reloaded, !reloaded.hasAvatar {
+                saveState = .changed
+                onComplete(.removedElsewhere(reloadedProfile: reloaded))
+            } else if let reloaded, reloaded.trimmedAvatarSourceUrl == nil {
+                saveState = .sourceMissing
+                onComplete(.sourceMissing(reloadedProfile: reloaded, missingSourceUrl: sourceUrl))
+            } else {
+                saveState = .changed
+                onComplete(.changed(reloadedProfile: reloaded))
+            }
         case .failure(.sourceMissing):
             let reloaded = try? await profileService.fetchProfile()
             saveState = .sourceMissing

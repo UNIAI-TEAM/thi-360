@@ -41,41 +41,94 @@ struct AvatarEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    descriptionText
+        VStack(spacing: 0) {
+            headerBar
 
-                    stageView
+            Divider()
+                .overlay(palette.borderColor)
 
-                    previewAndCenterCard
+            GeometryReader { container in
+                let isWideLandscape = container.size.width >= 560 && container.size.width > container.size.height
+                let side = Self.resolvedStageSide(for: container.size, isWideLandscape: isWideLandscape)
 
-                    if model.saveState == .retryableError {
-                        retryableErrorBanner
-                    } else if model.saveState == .uncertain {
-                        uncertainReconcileBanner
+                ScrollView {
+                    Group {
+                        if isWideLandscape {
+                            HStack(alignment: .center, spacing: 20) {
+                                stageView(side: side)
+
+                                VStack(alignment: .leading, spacing: 14) {
+                                    descriptionText
+                                    previewAndCenterCard
+                                    statusBanner
+                                }
+                                .frame(maxWidth: 360, alignment: .leading)
+                            }
+                            .frame(maxWidth: 840, alignment: .center)
+                            .frame(maxWidth: .infinity, minHeight: max(0, container.size.height - 24), alignment: .center)
+                        } else {
+                            VStack(alignment: .leading, spacing: 16) {
+                                descriptionText
+                                stageView(side: side)
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                previewAndCenterCard
+                                statusBanner
+                            }
+                            .frame(maxWidth: 520, alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        }
                     }
-                }
-                .frame(maxWidth: 520, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-            }
-            .background(palette.bgPageColor.ignoresSafeArea())
-            .navigationTitle(ProfileStrings.text("account.profile.avatar.editor.title", locale: locale))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    cancelButton
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    saveButton
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
             }
         }
+        .background(palette.bgPageColor.ignoresSafeArea())
         .interactiveDismissDisabled(model.isSaving)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("profile.avatar.editor.screen")
+    }
+
+    private var headerBar: some View {
+        ZStack {
+            Text(ProfileStrings.text("account.profile.avatar.editor.title", locale: locale))
+                .font(.headline)
+                .foregroundStyle(palette.textColor)
+                .lineLimit(1)
+                .padding(.horizontal, 84)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("profile.avatar.editor.title")
+
+            HStack {
+                cancelButton
+                Spacer(minLength: 8)
+                saveButton
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .frame(minHeight: 52)
+        .background(palette.bgSurfaceColor)
+    }
+
+    static func resolvedStageSide(for containerSize: CGSize, isWideLandscape: Bool) -> CGFloat {
+        if isWideLandscape {
+            let maxByHeight = max(180, containerSize.height - 32)
+            let maxByWidth = max(180, containerSize.width * 0.52)
+            return min(420, maxByHeight, maxByWidth)
+        }
+        let maxByWidth = max(200, min(460, containerSize.width - 32))
+        let maxByHeight = max(200, containerSize.height - 170)
+        return min(maxByWidth, maxByHeight)
+    }
+
+    @ViewBuilder
+    private var statusBanner: some View {
+        if model.saveState == .retryableError {
+            retryableErrorBanner
+        } else if model.saveState == .uncertain {
+            uncertainReconcileBanner
+        }
     }
 
     private var descriptionText: some View {
@@ -97,94 +150,86 @@ struct AvatarEditorView: View {
             .accountProbe(id: "profile.avatar.editor.description", label: text)
     }
 
-    private var stageView: some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-            let geom = model.geometry(for: size)
-            let movable = !model.isSaving && geom.canPan
-            let offset = geom.centerOffset(for: model.focus)
-            let label = Self.stageAccessibilityLabel(geometry: geom, isSaving: model.isSaving, locale: locale)
-            let value = Self.stageAccessibilityValue(focus: model.focus, locale: locale)
-            let actions = Self.accessibilityActionDescriptors(geometry: geom, isSaving: model.isSaving, locale: locale)
+    private func stageView(side: CGFloat) -> some View {
+        let size = CGSize(width: side, height: side)
+        let geom = model.geometry(for: size)
+        let movable = !model.isSaving && geom.canPan
+        let offset = geom.centerOffset(for: model.focus)
+        let label = Self.stageAccessibilityLabel(geometry: geom, isSaving: model.isSaving, locale: locale)
+        let value = Self.stageAccessibilityValue(focus: model.focus, locale: locale)
+        let actions = Self.accessibilityActionDescriptors(geometry: geom, isSaving: model.isSaving, locale: locale)
 
-            ZStack {
-                (colorScheme == .dark ? palette.bgSubtleColor : palette.textColor)
+        return ZStack {
+            (colorScheme == .dark ? palette.bgSubtleColor : palette.textColor)
 
-                Image(uiImage: model.sourceImage)
-                    .resizable()
-                    .frame(width: geom.scaledSize.width, height: geom.scaledSize.height)
-                    .offset(x: offset.width, y: offset.height)
-                    .opacity(model.isSaving ? 0.55 : 1)
+            Image(uiImage: model.sourceImage)
+                .resizable()
+                .frame(width: geom.scaledSize.width, height: geom.scaledSize.height)
+                .offset(x: offset.width, y: offset.height)
+                .opacity(model.isSaving ? 0.55 : 1)
 
-                CircularCutoutMask()
-                    .fill(scrimColor, style: FillStyle(eoFill: true))
-                    .allowsHitTesting(false)
+            CircularCutoutMask()
+                .fill(scrimColor, style: FillStyle(eoFill: true))
+                .allowsHitTesting(false)
 
-                Circle()
-                    .strokeBorder(ringColor, lineWidth: 2)
-                    .allowsHitTesting(false)
+            Circle()
+                .strokeBorder(ringColor, lineWidth: 2)
+                .allowsHitTesting(false)
 
-                if movable {
-                    VStack {
-                        Spacer()
-                        Text(ProfileStrings.text("account.profile.avatar.editor.dragHint", locale: locale))
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(pillForeground)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 5)
-                            .background(Capsule(style: .continuous).fill(pillBackground))
-                            .padding(.bottom, 14)
-                    }
-                    .allowsHitTesting(false)
+            if movable {
+                VStack {
+                    Spacer()
+                    Text(ProfileStrings.text("account.profile.avatar.editor.dragHint", locale: locale))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(pillForeground)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Capsule(style: .continuous).fill(pillBackground))
+                        .padding(.bottom, 14)
                 }
-            }
-            .frame(width: size.width, height: size.height)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { gesture in
-                        guard movable else { return }
-                        if dragStartFocus == nil {
-                            dragStartFocus = model.focus
-                        }
-                        if let start = dragStartFocus {
-                            model.pan(from: start, delta: gesture.translation, in: size)
-                        }
-                    }
-                    .onEnded { _ in
-                        dragStartFocus = nil
-                    },
-                including: movable ? .all : .subviews
-            )
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label)
-            .accessibilityValue(value)
-            .accessibilityIdentifier("profile.avatar.editor.stage")
-            .modifier(
-                StageAccessibilityActionsModifier(
-                    actions: actions,
-                    movable: movable,
-                    primaryAxisIsVertical: geom.canPanY,
-                    onNudge: { direction in
-                        model.nudge(direction, in: size)
-                    }
-                )
-            )
-            .accountProbe(id: "profile.avatar.editor.stage", label: "\(label) · \(value)")
-            .onAppear {
-                if size.width > 0, size.height > 0 {
-                    stageFrameSize = size
-                }
-            }
-            .onChange(of: size) { _, newSize in
-                if newSize.width > 0, newSize.height > 0 {
-                    stageFrameSize = newSize
-                }
+                .allowsHitTesting(false)
             }
         }
-        .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: .infinity)
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { gesture in
+                    guard movable else { return }
+                    if dragStartFocus == nil {
+                        dragStartFocus = model.focus
+                    }
+                    if let start = dragStartFocus {
+                        model.pan(from: start, delta: gesture.translation, in: size)
+                    }
+                }
+                .onEnded { _ in
+                    dragStartFocus = nil
+                },
+            including: movable ? .all : .subviews
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+        .accessibilityIdentifier("profile.avatar.editor.stage")
+        .modifier(
+            StageAccessibilityActionsModifier(
+                actions: actions,
+                movable: movable,
+                primaryAxisIsVertical: geom.canPanY,
+                onNudge: { direction in
+                    model.nudge(direction, in: size)
+                }
+            )
+        )
+        .accountProbe(id: "profile.avatar.editor.stage", label: "\(label) · \(value)")
+        .onAppear {
+            stageFrameSize = size
+        }
+        .onChange(of: side) { _, newSide in
+            stageFrameSize = CGSize(width: newSide, height: newSide)
+        }
     }
 
     private var previewAndCenterCard: some View {
@@ -335,9 +380,11 @@ struct AvatarEditorView: View {
                 .font(.body)
                 .foregroundStyle(palette.primaryTextColor)
                 .opacity(model.isSaving ? 0.45 : 1)
+                .padding(.horizontal, 8)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .disabled(model.isSaving)
         .accessibilityIdentifier("profile.avatar.editor.cancelButton")
         .accountProbe(id: "profile.avatar.editor.cancelButton", label: title)
@@ -356,11 +403,14 @@ struct AvatarEditorView: View {
                 if model.isSaving {
                     ProgressView()
                         .tint(palette.primaryTextColor)
+                        .accessibilityHidden(true)
                 }
             }
+            .padding(.horizontal, 8)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .disabled(model.isSaving)
         .accessibilityLabel(title)
         .accessibilityIdentifier("profile.avatar.editor.saveButton")

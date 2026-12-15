@@ -233,15 +233,40 @@ struct ProfileAvatarSection: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    AvatarCircleView(
-                        avatarUrl: profile.trimmedAvatarUrl,
-                        initials: profile.initials,
-                        size: 68,
-                        fontSize: 22,
-                        locale: locale,
-                        exposeAvatarAccessibility: true,
-                        reloadToken: avatarReloadToken
-                    )
+                    if viewModel.isAvatarUncertain {
+                        let uncertainLabel = ProfileStrings.text(
+                            "account.profile.avatar.editor.saveUncertain",
+                            locale: locale
+                        )
+                        ZStack {
+                            Circle()
+                                .fill(palette.bgSubtleColor)
+                                .frame(width: 68, height: 68)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(palette.borderColor, lineWidth: 1)
+                                )
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 24, weight: .semibold))
+                                .foregroundStyle(palette.textMutedColor)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(width: 68, height: 68)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(uncertainLabel)
+                        .accessibilityIdentifier("profile.avatar.uncertain")
+                        .accountProbe(id: "profile.avatar.uncertain", label: uncertainLabel)
+                    } else {
+                        AvatarCircleView(
+                            avatarUrl: profile.trimmedAvatarUrl,
+                            initials: profile.initials,
+                            size: 68,
+                            fontSize: 22,
+                            locale: locale,
+                            exposeAvatarAccessibility: true,
+                            reloadToken: avatarReloadToken
+                        )
+                    }
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(profile.displayName)
@@ -266,7 +291,7 @@ struct ProfileAvatarSection: View {
                         if viewModel.canShowAdjustAvatarButton(for: profile) {
                             avatarAdjustButton
                         }
-                        if profile.hasAvatar {
+                        if viewModel.canShowRemoveAvatarButton(for: profile) {
                             avatarRemoveButton
                         }
                         Spacer(minLength: 0)
@@ -277,7 +302,7 @@ struct ProfileAvatarSection: View {
                         if viewModel.canShowAdjustAvatarButton(for: profile) {
                             avatarAdjustButton
                         }
-                        if profile.hasAvatar {
+                        if viewModel.canShowRemoveAvatarButton(for: profile) {
                             avatarRemoveButton
                         }
                     }

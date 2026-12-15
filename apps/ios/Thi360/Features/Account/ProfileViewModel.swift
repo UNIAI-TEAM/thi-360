@@ -39,6 +39,7 @@ final class ProfileViewModel {
     private(set) var avatarErrorKey: String?
     private(set) var avatarNotice: AvatarNotice?
     private(set) var missingAvatarSourceUrl: String?
+    private(set) var isAvatarUncertain: Bool = false
     var activeAvatarEditor: AvatarEditorModel?
 
     var isShowingChangeEmailForm: Bool = false
@@ -104,10 +105,14 @@ final class ProfileViewModel {
     }
 
     func canShowAdjustAvatarButton(for profile: AccountProfile) -> Bool {
-        guard profile.canAdjustAvatar, let sourceUrl = profile.trimmedAvatarSourceUrl else {
+        guard !isAvatarUncertain, profile.canAdjustAvatar, let sourceUrl = profile.trimmedAvatarSourceUrl else {
             return false
         }
         return sourceUrl != missingAvatarSourceUrl
+    }
+
+    func canShowRemoveAvatarButton(for profile: AccountProfile) -> Bool {
+        !isAvatarUncertain && profile.hasAvatar
     }
 
     var hasCamera: Bool {
@@ -143,12 +148,17 @@ final class ProfileViewModel {
         }
         if let updated = await profileStore.refresh() {
             syncFields(from: updated, forceReset: false)
+            if isAvatarUncertain {
+                isAvatarUncertain = false
+                avatarNotice = nil
+            }
         }
     }
 
     func retryLoad() async {
         if let updated = await profileStore.refresh() {
             syncFields(from: updated, forceReset: false)
+            isAvatarUncertain = false
             avatarNotice = nil
         }
     }
@@ -284,6 +294,7 @@ final class ProfileViewModel {
             switch await profileService.uploadAvatar(avatar) {
             case let .success(updated):
                 missingAvatarSourceUrl = nil
+                isAvatarUncertain = false
                 profileStore.replace(updated)
                 syncedProfile = updated
                 showToast(ProfileStrings.text("account.profile.avatar.uploaded", locale: locale))
@@ -303,6 +314,7 @@ final class ProfileViewModel {
         switch await profileService.removeAvatar() {
         case .success:
             missingAvatarSourceUrl = nil
+            isAvatarUncertain = false
             if let current = profileStore.loadedProfile {
                 let updated = current.clearingAvatar()
                 profileStore.replace(updated)
@@ -366,12 +378,14 @@ final class ProfileViewModel {
             break
         case let .saved(updated):
             missingAvatarSourceUrl = nil
+            isAvatarUncertain = false
             profileStore.replace(updated)
             syncedProfile = updated
             avatarErrorKey = nil
             avatarNotice = nil
             showToast(ProfileStrings.text("account.profile.avatar.uploaded", locale: locale))
         case let .changed(reloaded):
+            isAvatarUncertain = false
             if let reloaded {
                 clearMissingAvatarSourceIfChanged(reloaded)
                 profileStore.replace(reloaded)
@@ -383,6 +397,7 @@ final class ProfileViewModel {
                 action: nil
             )
         case let .sourceMissing(reloaded, missingSourceUrl):
+            isAvatarUncertain = false
             if let reloaded {
                 profileStore.replace(reloaded)
                 syncedProfile = reloaded
@@ -398,6 +413,7 @@ final class ProfileViewModel {
                 action: nil
             )
         case let .changedElsewhere(reloaded):
+            isAvatarUncertain = false
             clearMissingAvatarSourceIfChanged(reloaded)
             profileStore.replace(reloaded)
             syncedProfile = reloaded
@@ -407,11 +423,13 @@ final class ProfileViewModel {
                 action: nil
             )
         case let .removedElsewhere(reloaded):
+            isAvatarUncertain = false
             missingAvatarSourceUrl = nil
             profileStore.replace(reloaded)
             syncedProfile = reloaded
             avatarNotice = nil
         case .uncertain:
+            isAvatarUncertain = true
             avatarNotice = AvatarNotice(
                 messageKey: "account.profile.avatar.editor.saveUncertain",
                 style: .error,
@@ -427,6 +445,7 @@ final class ProfileViewModel {
         case .retryRefreshProfile:
             if let updated = await profileStore.refresh() {
                 syncFields(from: updated, forceReset: false)
+                isAvatarUncertain = false
                 avatarNotice = nil
             }
         }
