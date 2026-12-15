@@ -78,7 +78,7 @@ final class AvatarSourceTests: XCTestCase {
 
         XCTAssertEqual(
             ProfileStrings.text("account.profile.avatar.hint", locale: .vi),
-            "JPG, PNG hoặc WEBP; tối đa 5 MB và 4.096 × 4.096 px. Ảnh được cắt vuông."
+            "Ảnh hiện trong khung tròn. Nhận JPG, PNG hoặc WEBP. Tải lên xong, bạn bấm Điều chỉnh để chọn phần muốn hiện."
         )
     }
 }
