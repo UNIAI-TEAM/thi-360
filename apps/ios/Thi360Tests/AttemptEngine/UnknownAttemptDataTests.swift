@@ -355,11 +355,15 @@ final class UnknownAttemptDataTests: XCTestCase {
         XCTAssertTrue(claimed)
 
         let loadedItem = try XCTUnwrap(
-            engine.state.attempt?.parts.first?.items.first(where: { $0.itemId == unsupportedId })
+            engine.state.attempt?.parts?.first?.items?.first(where: { $0.itemId == unsupportedId })
         )
-        let mappedQuestion = QuestionItemMapper.map(attemptItem: loadedItem)
-        if case let .unsupported(base) = mappedQuestion {
-            XCTAssertEqual(base.id, unsupportedId)
+        let mappedQuestion = QuestionItemMapper.map(
+            item: loadedItem,
+            body: nil,
+            studentAnswer: engine.state.answers[unsupportedId]?.value
+        )
+        if case let .unsupported(id, _, _, _, _) = mappedQuestion {
+            XCTAssertEqual(id, unsupportedId)
         } else {
             XCTFail("Expected unsupported QuestionItem for future questionType, got \(mappedQuestion)")
         }

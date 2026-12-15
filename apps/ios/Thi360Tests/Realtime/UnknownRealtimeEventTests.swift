@@ -55,7 +55,7 @@ final class UnknownRealtimeEventTests: XCTestCase {
 
         stream1.send(parsedFrames[2])
         let delivered = await waitUntilCondition {
-            received.snapshot().contains(.event(key: "att-1"))
+            received.snapshot().contains(.signal)
         }
         XCTAssertTrue(delivered, "Known SSE event after unknown event must still be delivered")
         XCTAssertEqual(driver.openCalls.count, 1)

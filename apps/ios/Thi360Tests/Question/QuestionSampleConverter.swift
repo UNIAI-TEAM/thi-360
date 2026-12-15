@@ -230,7 +230,8 @@ enum QuestionTestFixtures {
                 id: id,
                 displayNo: displayNo,
                 points: points,
-                stem: stem
+                stem: stem,
+                rawType: "UNKNOWN"
             )
         }
     }

@@ -329,10 +329,10 @@ final class UnknownListItemTests: XCTestCase {
         let unknownGroup = try XCTUnwrap(model.groups.first { $0.id == "item-future" })
         XCTAssertEqual(unknownGroup.outcome, .unknown, "Unknown review outcome must map to .unknown, never .blank")
         XCTAssertNotEqual(unknownGroup.outcome, .blank)
-        if case let .unsupported(base) = unknownGroup.question {
-            XCTAssertEqual(base.id, "item-future")
+        if case let .unsupported(id, _, _, _, _) = unknownGroup.item {
+            XCTAssertEqual(id, "item-future")
         } else {
-            XCTFail("Expected unsupported QuestionItem for future questionType, got \(unknownGroup.question)")
+            XCTFail("Expected unsupported QuestionItem for future questionType, got \(unknownGroup.item)")
         }
 
         let knownGroup = try XCTUnwrap(model.groups.first { $0.id == "item-known" })
