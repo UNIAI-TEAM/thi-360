@@ -135,6 +135,27 @@ final class UnknownAttemptDataTests: XCTestCase {
         XCTAssertNil(engine.state.closed)
         XCTAssertEqual(server.callCount(for: .saveAnswers), 0, "Must not send saveAnswers for part in unknown state")
 
+        let ui = PlayerUI.make(state: engine.state, layout: .compact, local: PlayerLocalUI())
+        XCTAssertTrue(ui.isActivePartUnsupported, "Single part in unknown state must set isActivePartUnsupported")
+
+        for locale in [AppLocale.vi, .en] {
+            let (win, vc) = PlayerViewTestHost.host(
+                PlayerView(
+                    attemptId: server.attemptId,
+                    engineState: engine.state,
+                    localUI: PlayerLocalUI(),
+                    bodies: [:],
+                    locale: locale,
+                    idiomOverride: .phone
+                ),
+                size: CGSize(width: 390, height: 844),
+                locale: locale
+            )
+            defer { win.isHidden = true }
+            let node = try XCTUnwrap(PlayerViewTestHost.findNode(id: "player.content.unsupportedPart", in: vc.view, window: win))
+            XCTAssertTrue(node.label.contains(UnknownDataStrings.updateToView(locale: locale)))
+        }
+
         let persistedDrafts = await draftStore.loadDrafts(attemptId: server.attemptId, knownItemIds: [itemId])
         XCTAssertNotNil(persistedDrafts[itemId], "Local draft in unknown-state part must be preserved")
         XCTAssertEqual(persistedDrafts[itemId]?.seq, 9)

@@ -75,6 +75,20 @@ final class SaveQueue {
         records.values.contains { $0.isDirty }
     }
 
+    var hasFlushableDirtyChanges: Bool {
+        records.values.contains { rec in
+            guard rec.isDirty else { return false }
+            if rec.dirtyFlag { return true }
+            return rec.hasUnresolvedAnswer && unackedSeqs[rec.itemId] != rec.localSeq
+        }
+    }
+
+    var hasUnackedChanges: Bool {
+        records.values.contains { rec in
+            rec.isDirty && rec.hasUnresolvedAnswer && unackedSeqs[rec.itemId] == rec.localSeq
+        }
+    }
+
     var localAnswersSnapshot: [ItemID: LocalAnswer] {
         var result: [ItemID: LocalAnswer] = [:]
         result.reserveCapacity(records.count)
@@ -107,6 +121,7 @@ final class SaveQueue {
         )
         records = reconciled.records
         orderedItemIds = reconciled.orderedItemIds
+        unackedSeqs.removeAll()
 
         var retainedDirty: [ItemID] = []
         var seen = Set<ItemID>()
@@ -159,7 +174,7 @@ final class SaveQueue {
         rec.dirtyAnswer = true
         rec.rejectedReason = nil
         rec.rejectedSeq = nil
-        unackedSeqs.removeValue(forKey: itemId)
+        unackedSeqs.removeAll()
         records[itemId] = rec
         appendToDirtyQueueIfNeeded(itemId)
 
@@ -242,6 +257,7 @@ final class SaveQueue {
 
         rec.flagged = flagged
         rec.dirtyFlag = (flagged != rec.serverFlagged)
+        unackedSeqs.removeAll()
         records[itemId] = rec
 
         if rec.isDirty {
@@ -288,12 +304,14 @@ final class SaveQueue {
         guard !disposed, !isReadOnly() else { return }
         cancelAllPendingTimers()
         cancelRetryTimer()
+        unackedSeqs.removeAll()
         guard isOnline(), sessionIdProvider() != nil else {
             onEvent(.statusChanged)
             return
         }
         if let existing = flushTask {
             await existing.value
+            unackedSeqs.removeAll()
             if hasReadyWork() && isOnline() && !isReadOnly() && sessionIdProvider() != nil {
                 let next = Task<Void, Never> { @MainActor [weak self] in
                     await self?.runFlushLoop()
@@ -324,6 +342,7 @@ final class SaveQueue {
         backoff.reset()
         retryTask?.cancel()
         retryTask = nil
+        unackedSeqs.removeAll()
         if lastErrorReason != .rejected && lastErrorReason != .sessionConflict {
             lastErrorReason = nil
         }

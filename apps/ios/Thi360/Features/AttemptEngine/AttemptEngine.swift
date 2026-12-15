@@ -468,12 +468,21 @@ final class AttemptEngine {
 
     @discardableResult
     private func reloadStateFromServer(reconcileLocalDrafts: Bool) async -> Components.Schemas.AttemptStateResponse? {
+        let wasRecoverableReadOnly: Bool
+        switch editSession.state {
+        case .readOnly(.unsupportedAttemptState), .readOnly(.attemptNotInProgress):
+            wasRecoverableReadOnly = true
+        default:
+            wasRecoverableReadOnly = false
+        }
+        let shouldLoadDiskDrafts = reconcileLocalDrafts || wasRecoverableReadOnly
+
         do {
             let snapshot = try await api.getState(attemptId: attemptId)
             guard !disposed, !Task.isCancelled else { return nil }
 
             let diskDrafts: [ItemID: ItemDraftRecord]
-            if reconcileLocalDrafts {
+            if shouldLoadDiskDrafts {
                 let ids = Self.extractLeafItemIds(from: snapshot.response)
                 diskDrafts = await draftStore.loadDrafts(attemptId: attemptId, knownItemIds: ids)
             } else {
@@ -489,8 +498,13 @@ final class AttemptEngine {
 
             if snapshot.response.state == .IN_PROGRESS {
                 state.finishedAt = nil
+                state.closed = nil
+                explicitClosedReason = nil
                 updatePositionAfterReload(snapshot.response, previous: previousPosition)
                 refreshCountdownAndPolling()
+                if wasRecoverableReadOnly {
+                    editSession.startClaim()
+                }
                 recomputeSaveStatus()
             } else {
                 await applyNonInProgressState(snapshot.response)
@@ -1466,6 +1480,8 @@ final class AttemptEngine {
 
     private func recomputeSaveStatus() {
         let hasDirty = saveQueue.hasDirtyChanges
+        let hasFlushableDirty = saveQueue.hasFlushableDirtyChanges
+        let hasUnacked = saveQueue.hasUnackedChanges
         let inFlight = saveQueue.isFlushInFlight
         let online = connectivity.isOnline
 
@@ -1485,8 +1501,12 @@ final class AttemptEngine {
             state.save = .unsaved(claimReason)
             return
         }
-        if hasDirty || inFlight {
+        if hasFlushableDirty || inFlight {
             state.save = .saving
+            return
+        }
+        if hasUnacked {
+            state.save = .unsaved(.serverError)
             return
         }
         state.save = .saved

@@ -385,6 +385,7 @@ struct PlayerUI: Equatable, Sendable {
     let questionMode: QuestionMode
     let activePart: Components.Schemas.AttemptPartStateView?
     let activePartDisplayName: String
+    let isActivePartUnsupported: Bool
     let partTabs: [PartTabUI]
     let showPartTabs: Bool
     let unitGroups: [UnitGroup]
@@ -864,6 +865,14 @@ struct PlayerUI: Equatable, Sendable {
             closedSummary = nil
         }
 
+        let isActivePartUnsupported: Bool
+        if isFreeMultiPart {
+            isActivePartUnsupported = !sortedParts.isEmpty
+                && sortedParts.allSatisfy { $0.state == .UNKNOWN_DEFAULT }
+        } else {
+            isActivePartUnsupported = activePartState == .UNKNOWN_DEFAULT
+        }
+
         return PlayerUI(
             surface: surface,
             layout: layout,
@@ -893,6 +902,7 @@ struct PlayerUI: Equatable, Sendable {
             questionMode: canEdit ? .answering : .locked,
             activePart: activePart,
             activePartDisplayName: activePartDisplayName,
+            isActivePartUnsupported: isActivePartUnsupported,
             partTabs: partTabs,
             showPartTabs: !isFreeNavigation && partTabs.count > 1,
             unitGroups: unitGroups,

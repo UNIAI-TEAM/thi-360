@@ -104,6 +104,7 @@ enum DraftReconciler {
                     || serverAnswer?.isUnsupported == true
 
                 if preserveDraftsReadOnly {
+                    let confirmedSeq = max(prior?.serverConfirmedSeq ?? 0, serverSeq)
                     let preservedSeq = max(serverSeq, max(prior?.localSeq ?? 0, draft?.seq ?? 0))
                     let preservedAnswer: AnswerValue?
                     if let draft, draft.seq >= max(serverSeq, prior?.localSeq ?? 0), draft.answer != nil {
@@ -113,18 +114,38 @@ enum DraftReconciler {
                     } else {
                         preservedAnswer = serverAnswer
                     }
-                    let preservedFlagged = prior?.dirtyFlag == true ? prior!.flagged : (draft?.flagged ?? serverFlagged)
+                    let preservedFlagged: Bool
+                    let preservedDirtyFlag: Bool
+                    if prior?.dirtyFlag == true {
+                        preservedFlagged = prior!.flagged
+                        preservedDirtyFlag = preservedFlagged != serverFlagged
+                    } else if let draft {
+                        let wantsFlagSync = draft.dirtyFlag ?? (draft.flagged != serverFlagged)
+                        if wantsFlagSync && draft.flagged != serverFlagged {
+                            preservedFlagged = draft.flagged
+                            preservedDirtyFlag = true
+                        } else {
+                            preservedFlagged = serverFlagged
+                            preservedDirtyFlag = false
+                        }
+                    } else {
+                        preservedFlagged = serverFlagged
+                        preservedDirtyFlag = false
+                    }
+                    let preservedDirtyAnswer = (prior?.dirtyAnswer == true)
+                        || (draft?.dirtyAnswer == true)
+                        || preservedSeq > confirmedSeq
                     records[itemId] = ItemSyncRecord(
                         itemId: itemId,
                         partId: partId,
                         partClosed: true,
                         localSeq: preservedSeq,
-                        serverConfirmedSeq: max(prior?.serverConfirmedSeq ?? 0, serverSeq),
+                        serverConfirmedSeq: confirmedSeq,
                         answer: preservedAnswer,
                         flagged: preservedFlagged,
                         serverFlagged: serverFlagged,
-                        dirtyAnswer: false,
-                        dirtyFlag: false,
+                        dirtyAnswer: preservedDirtyAnswer,
+                        dirtyFlag: preservedDirtyFlag,
                         rejectedReason: nil,
                         rejectedSeq: nil,
                         unsupported: itemUnsupported
