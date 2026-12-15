@@ -363,7 +363,8 @@ class SupportEditorTest {
             val route = AppRoute.SupportForm(category = "UNKNOWN_DEFAULT_OPEN_API")
             compose.setContent { SupportEditor(repo, route, null, AppNavigator(rememberNavController())) }
             compose.waitUntil(5_000) {
-                compose.onAllNodesWithText(text(R.string.support_other)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasText(text(R.string.support_other)) and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
             }
             assertEquals(
                 "Opening form with UNKNOWN_DEFAULT_OPEN_API route category must not request unknown kind",
