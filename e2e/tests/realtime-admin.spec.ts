@@ -465,7 +465,7 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
       });
       await supportPage.goto(`${ADMIN_URL}/audit`);
       await expect(supportPage.locator(NON_ANNOUNCER_ALERTS)).toContainText(
-        "Không thể xem dữ liệu với quyền hiện tại.",
+        "Không hiển thị trong phạm vi quyền",
         { timeout: 15_000 },
       );
       await expect(supportPage.getByRole("table", { name: "Nhật ký" })).toHaveCount(0);
