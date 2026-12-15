@@ -1,7 +1,18 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, cn, EmptyState, formatTime, Input, focusRing, SectionTitle, Skeleton } from "@thi360/ui";
+import {
+  Badge,
+  Button,
+  cn,
+  EmptyState,
+  focusRing,
+  focusToObjectPosition,
+  formatTime,
+  Input,
+  SectionTitle,
+  Skeleton,
+} from "@thi360/ui";
 import { FileText, Package, Search, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -19,11 +30,17 @@ import {
 } from "./shelf-filter";
 import type { StudentSession } from "@/features/session/api";
 import { coarseTextHitArea } from "@/lib/styles";
-import { loadMyExams, MY_EXAMS_QUERY_KEY, type MyExamsLoader } from "./api";
+import { loadMyExams, MY_EXAMS_QUERY_KEY, type FocusPoint, type MyExamsLoader } from "./api";
 import { groupMyExams } from "./group-my-exams";
 import { CheckingExamCard, MyExamCard } from "./my-exam-card";
 
-function BundleGroupThumb({ coverUrl }: { coverUrl?: string | null }) {
+function BundleGroupThumb({
+  coverUrl,
+  coverFocus,
+}: {
+  coverUrl?: string | null;
+  coverFocus?: FocusPoint | null;
+}) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const src = coverUrl?.trim();
   if (src && failedUrl !== src) {
@@ -40,6 +57,7 @@ function BundleGroupThumb({ coverUrl }: { coverUrl?: string | null }) {
           alt=""
           loading="lazy"
           src={src}
+          style={{ objectPosition: focusToObjectPosition(coverFocus) }}
           className="size-full object-cover"
           onError={() => setFailedUrl(src)}
         />
@@ -283,7 +301,7 @@ export function MyExamsView({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
-                        <BundleGroupThumb coverUrl={group.bundle.coverUrl} />
+                        <BundleGroupThumb coverUrl={group.bundle.coverUrl} coverFocus={group.bundle.coverFocus} />
                         <div className="flex min-w-0 flex-col gap-0.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3
