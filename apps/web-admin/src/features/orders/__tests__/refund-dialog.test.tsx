@@ -880,4 +880,81 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
       expect(screen.getByRole("button", { name: "Xác nhận trả lại" })).toBeDisabled();
     });
   });
+
+  it("không hiện UUID của refund hay decision trong hộp thoại hoàn tiền (UNI-3380)", async () => {
+    const user = userEvent.setup();
+    const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+    const unknownUuid = "019a0000-0000-7000-8000-000000000411";
+    const decisionUuid = "019a0000-0000-7000-8000-000000000422";
+    const refundUuid = "019a0000-0000-7000-8000-000000000433";
+
+    const unknownRefund = makeRefund({
+      id: unknownUuid,
+      state: "UNKNOWN",
+      paymentTxnRef: "TXN-UNK-01",
+    });
+    const paymentWithUnknown = makePayment({
+      refunds: [unknownRefund],
+      refundableAmountVnd: 0,
+    });
+
+    const { unmount } = renderOrdersUi(
+      <RefundDialog
+        open
+        onOpenChange={vi.fn()}
+        order={makeOrderDetail({ payments: [paymentWithUnknown] })}
+        payment={paymentWithUnknown}
+      />,
+    );
+
+    const unknownDialog = await screen.findByRole("dialog");
+    expect(unknownDialog.textContent).not.toMatch(uuidPattern);
+    expect(unknownDialog.textContent).toContain("TXN-UNK-01");
+    unmount();
+
+    const claim = { id: "019a0000-0000-7000-8000-000000000444", sourceCaseId: "CASE-2026-01", ceilingVnd: 299000 };
+    const decision = { id: decisionUuid, verifiedClaimId: claim.id, amountVnd: 299000 };
+    const failedRefund = Object.assign(
+      makeRefund({ id: refundUuid, kind: "API", state: "FAILED", decisionId: decisionUuid }),
+      { verifiedGatewayDecline: true },
+    );
+    const paymentWithDecision = makePayment({
+      refunds: [failedRefund],
+      refundableAmountVnd: 299000,
+    });
+    fakeApi.get(decisionPath, () =>
+      ok({
+        paymentId: paymentWithDecision.id,
+        collectedAmountVnd: 299000,
+        availableAmountVnd: 299000,
+        heldAmountVnd: 0,
+        refundedAmountVnd: 0,
+        requiresReconciliation: false,
+        claims: [claim],
+        decisions: [decision],
+      }),
+    );
+    fakeApi.post(decisionPath, () => ok(decision));
+
+    renderOrdersUi(
+      <RefundDialog
+        open
+        onOpenChange={vi.fn()}
+        order={makeOrderDetail({ payments: [paymentWithDecision] })}
+        payment={paymentWithDecision}
+      />,
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await screen.findByText(/Quyết định #1/)).toBeInTheDocument();
+    expect(dialog.textContent).not.toMatch(uuidPattern);
+
+    await user.click(screen.getByLabelText("Căn cứ đã đối chiếu"));
+    await user.click(await screen.findByRole("option", { name: /CASE-2026-01/ }));
+    await user.type(screen.getByLabelText(/Lý do hoàn tiền/), "Hoan tien kiem thu");
+    await user.click(screen.getByRole("button", { name: "Kiểm tra quyết định" }));
+
+    expect(await screen.findByRole("button", { name: "Gửi yêu cầu hoàn tiền" })).toBeInTheDocument();
+    expect(dialog.textContent).not.toMatch(uuidPattern);
+  });
 });

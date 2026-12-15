@@ -578,4 +578,17 @@ describe("OrderListView (AC-1, AC-2, AC-18, AC-19)", () => {
       screen.getByRole("option", { name: "Đề HSA Toán 01 (HSA-TOAN-01)" }),
     ).toBeInTheDocument();
   });
+
+  it("không hiện UUID thô ở bộ lọc Bài thi khi examId trên URL chưa có trong danh sách bài thi (UNI-3380)", async () => {
+    const missingUuid = "019a0000-0000-7000-8000-000000000999";
+    fakeApi.get("/api/v1/admin/exams", () => ok({ items: [] }));
+    fakeApi.get("/api/v1/admin/orders", () => ok(makeOrderListResponse([makeOrderSummary()])));
+
+    resetMockNavigation("/orders", `?examId=${missingUuid}`);
+    const { container } = renderOrdersUi(<OrderListView />);
+
+    expect(await screen.findByText("DH-261121-0001")).toBeInTheDocument();
+    expect(container.textContent).not.toContain(missingUuid);
+    expect(screen.getByRole("combobox", { name: "Bài thi" })).toHaveTextContent("Bài thi đang lọc");
+  });
 });
