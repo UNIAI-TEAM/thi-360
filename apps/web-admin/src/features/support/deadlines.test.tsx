@@ -1,5 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
-import {act, fireEvent, screen, within} from "@testing-library/react";
+import {act, fireEvent, screen, waitFor, within} from "@testing-library/react";
 import * as api from "@thi360/api-client";
 import en from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
@@ -288,4 +288,37 @@ it("visibly shows future error when submit re-checks against Date.now()",async()
   expect(recordSpy).not.toHaveBeenCalled();
   expect(await within(dialog).findByText("Không được chọn thời điểm trong tương lai.")).toBeVisible();
   expect(confirmBtn).toBeDisabled();
+});
+
+it("R1-4: RefundDeadlines (deskRefundClock) 200 -> 403 -> 503 ẩn đồng hồ hoàn tiền cũ đến khi 200 mới; đối chứng 200 -> 503 giữ dữ liệu", async () => {
+  const { request, client } = setup({ window: "OUTSIDE_WINDOW", response: "LATE" }, "en");
+  expect(await screen.findByText("Email answered late")).toBeVisible();
+
+  // Đối chứng 200 -> 503 giữ dữ liệu đồng hồ.
+  request.mockRejectedValueOnce(new api.DeskHttpError(503));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-refund-clock"] });
+  });
+  expect(screen.getByText("Email answered late")).toBeVisible();
+
+  // 403 ẩn đồng hồ hoàn tiền cũ.
+  request.mockRejectedValueOnce(new api.DeskHttpError(403));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-refund-clock"] });
+  });
+  await waitFor(() => expect(screen.queryByText("Email answered late")).toBeNull());
+
+  // 503 kế tiếp vẫn giữ ẩn.
+  request.mockRejectedValueOnce(new api.DeskHttpError(503));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-refund-clock"] });
+  });
+  expect(screen.queryByText("Email answered late")).toBeNull();
+
+  // 200 mới mở lại đồng hồ.
+  request.mockResolvedValue({ window: "WITHIN_WINDOW", response: "ON_TIME" });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-refund-clock"] });
+  });
+  expect(await screen.findByText(/on time/i)).toBeVisible();
 });

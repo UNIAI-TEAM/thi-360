@@ -51,6 +51,9 @@ import { useLocale } from "next-intl";
 import { useMemo, useState } from "react";
 import { EventTime, formatEventTime } from "@/features/audit/event-time";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { setGatedQueryData, useGatedQuery, useGatedStore } from "@/lib/api/gated-query";
+import { getErrorStatus, isAccessDeniedStatus } from "@/lib/api/query-client";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { useListBackHref } from "@/lib/list-return";
 import { groupLabel } from "./group-label";
 import { translateOutageReason } from "./outage-assessment-dialog";
@@ -58,12 +61,12 @@ import {
   CopyIdButton,
   canModifySupport,
   categoryLabel,
-  denied,
   DeskDetailError,
   formatIncidentDuration,
   formatIncidentWindowText,
   formatTicketCode,
   incidentStatusTone,
+  Notice,
   scopeOptions,
   ticketStateTone,
   useDesk,
@@ -318,9 +321,13 @@ export function Incident({ id }: { id: string }) {
   const { client, user, t } = desk;
   const locale = useLocale();
   const queryClient = useQueryClient();
+  const gatedStore = useGatedStore();
 
-  const q = useQuery({
+  const incidentSource = useMemo(() => REALTIME_SOURCES.deskIncident.source(id), [id]);
+  const q = useGatedQuery({
     ...scopeOptions,
+    source: incidentSource,
+    spec: REALTIME_SOURCES.deskIncident,
     queryKey: ["desk-incident", user?.id, user?.realm, id],
     enabled: !!user,
     queryFn: () => api.getSupportIncident(client(), id),
@@ -336,7 +343,7 @@ export function Incident({ id }: { id: string }) {
     queryFn: () => api.listSupportIncidentScopeOptions(client(), { size: 100 }),
   });
 
-  const incident = q.data?.incident;
+  const incident = q.denied ? undefined : q.data?.incident;
   const serverScopes = useMemo(() => toDraftScopes(q.data?.scopes), [q.data?.scopes]);
   const serverRevision = incident?.revision ?? 0;
   const serverTitle = incident?.title ?? "";
@@ -397,15 +404,15 @@ export function Incident({ id }: { id: string }) {
       });
   }, [scopeOptionsQuery.data, selectedScopes, t]);
 
-  if (desk.loading || (user && q.isPending && !q.data)) {
+  if (desk.loading || (user && q.isPending && !q.data && !q.denied)) {
     return <IncidentSkeleton labelText={t("loading")} />;
   }
 
-  if (!user || q.isError || !q.data || !incident) {
+  if (!user || q.denied || !q.data || !incident) {
     return (
       <DeskDetailError
         desk={desk}
-        error={q.error}
+        error={q.denied ?? q.error}
         backHref={backHref}
         backLabel={t("backToIncidents")}
         reload={() => void q.refetch()}
@@ -486,7 +493,7 @@ export function Incident({ id }: { id: string }) {
   );
 
   function syncAfterMutation(updated: IncidentDetailData) {
-    queryClient.setQueryData(["desk-incident", user?.id, user?.realm, id], updated);
+    setGatedQueryData(gatedStore, incidentSource, ["desk-incident", user?.id, user?.realm, id], updated);
     void queryClient.invalidateQueries({ queryKey: ["desk-incidents"] });
   }
 
@@ -542,7 +549,7 @@ export function Incident({ id }: { id: string }) {
           setFormError(t("incidentConflictReloaded"));
           void q.refetch();
         }
-      } else if (denied(error)) {
+      } else if (isAccessDeniedStatus(getErrorStatus(error))) {
         void q.refetch();
       } else {
         setFormError(t("incidentActionError"));
@@ -747,6 +754,7 @@ export function Incident({ id }: { id: string }) {
 
   return (
     <section className="grid min-w-0 gap-5">
+      {q.isError && <Notice desk={desk} error={q.error} reload={() => void q.refetch()} />}
       <DetailHeader
         back={{ href: backHref, label: t("backToIncidents") }}
         linkComponent={Link}

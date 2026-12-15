@@ -1,12 +1,13 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useQuery } from "@tanstack/react-query";
 import { getAuditTraceEventDetail } from "@thi360/api-client";
 import { Button, Card, Chip, DetailHeader, IconButton, Skeleton, StatusChip } from "@thi360/ui";
 import { Check, Copy, GitBranch } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
+import { useGatedQuery } from "@/lib/api/gated-query";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { useListBackHref } from "@/lib/list-return";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import {
@@ -19,7 +20,14 @@ import {
   useAuditModuleLabels,
   useAuditTargetLabels,
 } from "@/lib/audit-labels";
-import { Gate, Back, Notice, auditOptions, recordAuditNavigation } from "./shared";
+import {
+  AuditDetailDeniedView,
+  auditFeedOptions,
+  Back,
+  Gate,
+  Notice,
+  recordAuditNavigation,
+} from "./shared";
 import { readFilters, listParams } from "./query";
 import { EventFields } from "./event-fields";
 import { EventTime } from "./event-time";
@@ -54,20 +62,27 @@ function Receipt({
   const [copyStatus, setCopyStatus] = useState("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const req = useQuery({
+  const detailSource = useMemo(() => REALTIME_SOURCES.auditDetail.source(id), [id]);
+  const req = useGatedQuery({
+    source: detailSource,
+    spec: REALTIME_SOURCES.auditDetail,
     queryKey: ["journal", scope, "detail", id],
     queryFn: () => getAuditTraceEventDetail(createBrowserApiClient(), id),
-    ...auditOptions,
+    ...auditFeedOptions,
   });
 
-  const row = req.data;
+  const row = req.denied ? undefined : req.data;
   const rememberedBackHref = useListBackHref("/audit");
   const actionLabel = row?.action
     ? resolveAuditActionLabel(row.action, actionLabels)
     : t("detail");
   useSetBreadcrumbLeaf(row ? actionLabel : null);
 
-  if (req.isError)
+  if (req.denied) {
+    return <AuditDetailDeniedView status={req.denied.status} />;
+  }
+
+  if (req.isError && !row)
     return <Notice error={req.error} retry={() => void req.refetch()} />;
 
   if (!row) {
@@ -136,6 +151,7 @@ function Receipt({
 
   return (
     <article className="@container flex min-w-0 flex-col gap-5">
+      {req.isError && <Notice error={req.error} retry={() => void req.refetch()} />}
       <DetailHeader
         back={{ href: back, label: t("backToList") }}
         linkComponent={Back}

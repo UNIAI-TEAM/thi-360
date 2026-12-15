@@ -1,6 +1,5 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useQuery } from "@tanstack/react-query";
 import {
   openAuditEventChain,
   type AuditChain,
@@ -10,8 +9,10 @@ import {
 import { Button, Card, Chip, DetailHeader, Skeleton, StatusChip } from "@thi360/ui";
 import { ChevronRight, ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
+import { useGatedQuery } from "@/lib/api/gated-query";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { usePermissions } from "@/features/session/session-provider";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
@@ -25,7 +26,7 @@ import {
   useAuditTraceRelationDescriptions,
   useAuditTraceRelationTitles,
 } from "@/lib/audit-labels";
-import { Gate, Back, Notice, auditOptions, recordAuditNavigation } from "./shared";
+import { auditFeedOptions, Back, Gate, Notice, recordAuditNavigation } from "./shared";
 import { listParams, readFilters } from "./query";
 import { EventTime } from "./event-time";
 
@@ -297,11 +298,18 @@ function Graph({ scope, search }: { scope: string; search: string }) {
   };
   const q = stack[stack.length - 1]!;
   const direction = q.direction === "REVERSE" ? "REVERSE" : "FORWARD";
-  const req = useQuery({
+  const chainResource = useMemo(() => JSON.stringify([id, q]), [id, q]);
+  const chainSource = useMemo(
+    () => REALTIME_SOURCES.auditChain.source(chainResource),
+    [chainResource],
+  );
+  const req = useGatedQuery({
+    source: chainSource,
+    spec: REALTIME_SOURCES.auditChain,
     queryKey: ["journal", scope, "chain", id, q],
     enabled: !!id,
     queryFn: () => openAuditEventChain(createBrowserApiClient(), id, q),
-    ...auditOptions,
+    ...auditFeedOptions,
   });
   // Only restore after the same viewer's current chain has rendered the link again.
   const firstResult = useRef(true);
@@ -328,8 +336,8 @@ function Graph({ scope, search }: { scope: string; search: string }) {
   }, [scope, id, req.data]);
 
   if (!id) return <p role="alert">{t("bad")}</p>;
-  if (req.isError)
-    return <Notice error={req.error} retry={() => void req.refetch()} />;
+  if (req.denied || (req.isError && !req.data))
+    return <Notice error={req.denied ?? req.error} retry={() => void req.refetch()} />;
   const back =
     "/audit/events/" +
     encodeURIComponent(id) +
@@ -338,6 +346,7 @@ function Graph({ scope, search }: { scope: string; search: string }) {
 
   return (
     <div className="@container flex min-w-0 flex-col gap-5">
+      {req.isError && <Notice error={req.error} retry={() => void req.refetch()} />}
       <DetailHeader
         title={t("trace")}
         back={{ href: back, label: t("backToDetail") }}

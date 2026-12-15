@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import * as api from "@thi360/api-client";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { readRememberedListHref, rememberListUrl } from "@/lib/list-return";
@@ -507,4 +509,320 @@ it("shows primary action and More menu items strictly according to ticket state 
   expect(screen.queryByRole("button", { name: "Giao cho nhân viên" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Thêm" })).toBeNull();
   expect(screen.getByText("Phiếu đã đóng và không thể gửi thêm phản hồi.")).toBeVisible();
+});
+
+it("AC-1 & AC-4: Queue dùng 60s khi hub healthy + refetch theo tín hiệu, 4s khi unhealthy; 403 ẩn bảng/bộ đếm tại chỗ; 400 cursor bỏ cursor gọi trang 1 một lần rồi dừng nếu tiếp tục lỗi", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 1100, 100),
+  );
+  const hub = createControllableRealtimeHub("healthy");
+  nav.search = "state=NEW&cursor=expired-cursor";
+
+  const makeItem = (code: string, summary: string) => ({
+    ticketId: "01a25ed2-0001-7000-8000-000000000777",
+    code,
+    accountId: "owner-1",
+    ownerName: "Minh An",
+    category: "ORDER" as const,
+    state: "NEW" as const,
+    receivedAt: "2026-12-14T05:00:00Z",
+    summary,
+    queueCode: "NH-EB5AD7",
+    defaultIntakeQueue: true,
+    version: 1,
+  });
+
+  const searchSpy = vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
+    total: 5,
+    items: [makeItem("HT261214Q01", "Phiếu ban đầu")],
+  });
+
+  const { client } = renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <Queue />
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByText("HT261214Q01")).toBeVisible();
+  expect(hub.listenerCount("desk.tickets")).toBe(1);
+
+  const query = client
+    .getQueryCache()
+    .findAll({ queryKey: ["desk-queue"] })
+    .find((q) => q.observers.length > 0);
+  expect(query?.observers[0]?.options.refetchInterval).toBe(60_000);
+
+  // Tín hiệu SSE cập nhật hàng chờ
+  searchSpy.mockResolvedValue({
+    total: 6,
+    items: [makeItem("HT261214Q02", "Phiếu mới qua SSE")],
+  });
+  act(() => {
+    hub.emit("desk.tickets");
+  });
+  expect(await screen.findByText("HT261214Q02")).toBeVisible();
+
+  // Mất kênh chuyển về 4s
+  act(() => {
+    hub.setHealth("unhealthy");
+  });
+  await waitFor(() => {
+    expect(query?.observers[0]?.options.refetchInterval).toBe(4_000);
+  });
+  act(() => {
+    hub.setHealth("healthy");
+  });
+
+  // 403 trên danh sách: giữ khung & SupportNavTabs, ẩn bảng và dòng cũ tại chỗ
+  searchSpy.mockRejectedValueOnce(new api.DeskHttpError(403));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
+  await waitFor(() => expect(screen.queryByText("HT261214Q02")).toBeNull());
+  expect(screen.getByRole("navigation", { name: "Điều hướng khu vực hỗ trợ" })).toBeVisible();
+
+  // Phục hồi 200 trước khi thử 400 cursor
+  searchSpy.mockResolvedValue({
+    total: 2,
+    items: [makeItem("HT261214Q03", "Phiếu trang 2")],
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
+  await waitFor(() => expect(screen.getByText("HT261214Q03")).toBeVisible());
+
+  // 400 cursor: bỏ cursor, giữ bộ lọc state=NEW, thử tải trang 1 đúng một lần; nếu trang 1 cũng lỗi thì dừng và không lặp.
+  const callsBefore400 = searchSpy.mock.calls.length;
+  searchSpy.mockRejectedValue(new api.DeskHttpError(400));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
+
+  expect(await screen.findByRole("button", { name: "Tải lại trang đầu" })).toBeVisible();
+  expect(screen.queryByText("HT261214Q03")).toBeNull();
+  expect(window.location.search).toContain("state=NEW");
+  expect(window.location.search).not.toContain("cursor=");
+  const callsAfter = searchSpy.mock.calls.length;
+  expect(callsAfter - callsBefore400).toBeLessThanOrEqual(2);
+});
+
+it("R1-2 (red-first): Filter A bị 403 rồi chuyển sang Filter B đang tải không làm lộ dữ liệu cũ của Filter A qua placeholderData", async () => {
+  nav.search = "state=NEW";
+  const pendingFilterB = Promise.withResolvers<Awaited<ReturnType<typeof api.searchSupportQueue>>>();
+  const searchSpy = vi.spyOn(api, "searchSupportQueue").mockImplementation(async (_client, query) => {
+    if (query?.state === "IN_PROGRESS") {
+      return pendingFilterB.promise;
+    }
+    return {
+      total: 1,
+      items: [
+        {
+          ticketId: "05d69396-9182-43ce-bb90-815947b89901",
+          code: "HT261215SECRET-A",
+          ownerName: "Học viên Mật A",
+          category: "ORDER" as const,
+          state: "NEW" as const,
+          receivedAt: "2026-12-15T01:00:00Z",
+          summary: "Phiếu bí mật bộ lọc A",
+          queueCode: "NH-EB5AD7",
+          defaultIntakeQueue: true,
+          version: 1,
+        },
+      ],
+    };
+  });
+
+  const { client, rerender } = renderWithProviders(<Queue />);
+  expect(await screen.findByText("HT261215SECRET-A")).toBeVisible();
+
+  searchSpy.mockImplementation(async (_client, query) => {
+    if (query?.state === "IN_PROGRESS") {
+      return pendingFilterB.promise;
+    }
+    throw new api.DeskHttpError(403);
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
+  await waitFor(() => expect(screen.queryByText("HT261215SECRET-A")).toBeNull());
+
+  nav.search = "state=IN_PROGRESS";
+  rerender(<Queue />);
+  await waitFor(() =>
+    expect(searchSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ state: "IN_PROGRESS" })),
+  );
+
+  expect(screen.queryByText("HT261215SECRET-A")).toBeNull();
+  expect(screen.queryByText("Phiếu bí mật bộ lọc A")).toBeNull();
+
+  await act(async () => {
+    pendingFilterB.resolve({ total: 0, items: [] });
+  });
+});
+
+it("R1-12: đang hồi phục 400 cursor về trang 1 mà trang 1 trả 403 thì hiện thẻ từ chối quyền thay vì lỗi phân trang", async () => {
+  nav.search = "state=NEW&cursor=expired-cursor";
+  const searchSpy = vi.spyOn(api, "searchSupportQueue").mockImplementation(async (_client, query) => {
+    if (query?.cursor) {
+      throw new api.DeskHttpError(400);
+    }
+    throw new api.DeskHttpError(403);
+  });
+
+  renderWithProviders(<Queue />);
+
+  await waitFor(() =>
+    expect(searchSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ state: "NEW" })),
+  );
+  expect(await screen.findByText("Không có quyền xem hàng chờ hỗ trợ")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Tải lại trang đầu" })).toBeNull();
+});
+
+it("R2-2 (red-first): Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại Page 1 (503) vẫn giữ ẩn và 400 cursor không khóa cổng", async () => {
+  nav.search = "state=NEW";
+  let page1Mode: "200" | "503" = "200";
+  let page2Mode: "200" | "403" = "200";
+  const searchSpy = vi.spyOn(api, "searchSupportQueue").mockImplementation(async (_client, query) => {
+    if (query?.cursor === "c2") {
+      if (page2Mode === "403") throw new api.DeskHttpError(403);
+      return {
+        total: 2,
+        items: [
+          {
+            ticketId: "05d69396-9182-43ce-bb90-815947b89922",
+            code: "HT261215PAGE2",
+            ownerName: "Học viên Trang 2",
+            category: "ORDER" as const,
+            state: "NEW" as const,
+            receivedAt: "2026-12-15T01:05:00Z",
+            summary: "Phiếu trang 2",
+            queueCode: "NH-EB5AD7",
+            defaultIntakeQueue: true,
+            version: 1,
+          },
+        ],
+      };
+    }
+    if (page1Mode === "503") throw new api.DeskHttpError(503);
+    return {
+      total: 2,
+      nextCursor: "c2",
+      items: [
+        {
+          ticketId: "05d69396-9182-43ce-bb90-815947b89921",
+          code: "HT261215PAGE1-SECRET",
+          ownerName: "Học viên Trang 1",
+          category: "ORDER" as const,
+          state: "NEW" as const,
+          receivedAt: "2026-12-15T01:00:00Z",
+          summary: "Phiếu bí mật trang 1",
+          queueCode: "NH-EB5AD7",
+          defaultIntakeQueue: true,
+          version: 1,
+        },
+      ],
+    };
+  });
+
+  const { client, rerender } = renderWithProviders(<Queue />);
+  expect(await screen.findByText("HT261215PAGE1-SECRET")).toBeVisible();
+
+  const nextLink = screen.getByRole("link", { name: "Trang sau" });
+  const nextHref = nextLink.getAttribute("href");
+  expect(nextHref).toBeTruthy();
+  nav.search = new URL(nextHref!, "http://localhost").search.slice(1);
+  rerender(<Queue />);
+  expect(await screen.findByText("HT261215PAGE2")).toBeVisible();
+
+  page2Mode = "403";
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
+  await waitFor(() => expect(screen.queryByText("HT261215PAGE2")).toBeNull());
+  expect(await screen.findByText("Không có quyền xem hàng chờ hỗ trợ")).toBeVisible();
+
+  page1Mode = "503";
+  nav.search = "state=NEW";
+  rerender(<Queue />);
+  await waitFor(() =>
+    expect(searchSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ state: "NEW" })),
+  );
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 15));
+  });
+  expect(screen.queryByText("HT261215PAGE1-SECRET")).toBeNull();
+  expect(screen.getByText("Không có quyền xem hàng chờ hỗ trợ")).toBeVisible();
+});
+
+it("R2-2: các trang cùng bộ lọc không đè dữ liệu của nhau và 400 do cursor hết hạn không khóa cổng", async () => {
+  nav.search = "state=NEW";
+  let page1Fail503 = false;
+  vi.spyOn(api, "searchSupportQueue").mockImplementation(async (_client, query) => {
+    if (query?.cursor === "expired") {
+      throw new api.DeskHttpError(400);
+    }
+    if (query?.cursor === "c2") {
+      return {
+        total: 2,
+        items: [
+          {
+            ticketId: "05d69396-9182-43ce-bb90-815947b89932",
+            code: "HT261215P2-OWN",
+            ownerName: "Học viên P2",
+            category: "ORDER" as const,
+            state: "NEW" as const,
+            receivedAt: "2026-12-15T01:05:00Z",
+            summary: "Dữ liệu trang 2",
+            queueCode: "NH-EB5AD7",
+            defaultIntakeQueue: true,
+            version: 1,
+          },
+        ],
+      };
+    }
+    if (page1Fail503) throw new api.DeskHttpError(503);
+    return {
+      total: 2,
+      nextCursor: "c2",
+      items: [
+        {
+          ticketId: "05d69396-9182-43ce-bb90-815947b89931",
+          code: "HT261215P1-OWN",
+          ownerName: "Học viên P1",
+          category: "ORDER" as const,
+          state: "NEW" as const,
+          receivedAt: "2026-12-15T01:00:00Z",
+          summary: "Dữ liệu trang 1",
+          queueCode: "NH-EB5AD7",
+          defaultIntakeQueue: true,
+          version: 1,
+        },
+      ],
+    };
+  });
+
+  const { gatedStore, rerender } = renderWithProviders(<Queue />);
+  expect(await screen.findByText("HT261215P1-OWN")).toBeVisible();
+
+  nav.search = "state=NEW&cursor=c2";
+  rerender(<Queue />);
+  expect(await screen.findByText("HT261215P2-OWN")).toBeVisible();
+
+  // Quay lại trang 1 khi 503 vẫn giữ đúng dữ liệu trang 1 (không bị trang 2 đè).
+  page1Fail503 = true;
+  nav.search = "state=NEW";
+  rerender(<Queue />);
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 15));
+  });
+  expect(screen.getByText("HT261215P1-OWN")).toBeVisible();
+  expect(screen.queryByText("HT261215P2-OWN")).toBeNull();
+
+  // 400 do cursor hết hạn không khóa cổng list-tickets cho state=NEW.
+  page1Fail503 = false;
+  nav.search = "state=NEW&cursor=expired";
+  rerender(<Queue />);
+  await waitFor(() => expect(window.location.search).not.toContain("cursor="));
+  expect(gatedStore.isGateDenied({ gate: "list-tickets", resource: "state=NEW" })).toBe(false);
+  expect(await screen.findByText("HT261215P1-OWN")).toBeVisible();
 });

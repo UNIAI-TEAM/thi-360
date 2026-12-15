@@ -11604,7 +11604,14 @@
     "prevPage": "‹ Trước",
     "nextPage": "Sau ›",
     "gradeOverdue": "{count} trễ hạn",
-    "gradeOverdueHint": "Có câu tự luận quá hạn chấm"
+    "gradeOverdueHint": "Có câu tự luận quá hạn chấm",
+    "ordersDeniedTitle": "Phần đơn hàng không nằm trong phạm vi quyền",
+    "ordersDeniedDesc": "Số liệu và liên kết đơn hàng đã được ẩn. Các mục việc khác vẫn cập nhật bình thường.",
+    "gradingDeniedTitle": "Phần chấm tự luận không nằm trong phạm vi quyền",
+    "gradingDeniedDesc": "Số liệu và liên kết chấm tự luận đã được ẩn. Các mục việc khác vẫn cập nhật bình thường.",
+    "casesDeniedTitle": "Không có quyền xem danh sách việc này",
+    "casesDeniedDesc": "Dữ liệu danh sách trước đó đã được ẩn do quyền hiện tại không còn hiệu lực.",
+    "reloadAction": "Tải lại"
   },
   "desk": {
     "supportTabsLabel": "Điều hướng khu vực hỗ trợ",
@@ -11996,7 +12003,27 @@
     "AI": "AI",
     "OTHER": "Khác",
     "APP": "Ứng dụng",
-    "MASTER": "Nền tảng"
+    "MASTER": "Nền tảng",
+    "inlineDeniedTicketDesc": "Bạn không còn quyền đọc hoặc hồ sơ không nằm trong phạm vi nhóm hỗ trợ được cấp. Toàn bộ nội dung và thao tác trước đó đã được ẩn.",
+    "inlineDeniedReload": "Tải lại",
+    "inlineDeniedBackDashboard": "Về bảng điều khiển",
+    "inlineReadonlyChip": "Chỉ đọc",
+    "inlineReadonlyBannerTitle": "Hồ sơ đang ở chế độ chỉ đọc",
+    "inlineReadonlyBannerDesc": "Tài khoản hiện không có quyền cập nhật phiếu này. Các nút thao tác và ô gửi phản hồi đã được ẩn.",
+    "inlineReadonlyFoot": "Khung gửi phản hồi và ghi chú nội bộ không khả dụng ở chế độ chỉ đọc.",
+    "inlineHistoryDeniedTitle": "Không có quyền xem lịch sử xử lý",
+    "inlineHistoryDeniedDesc": "Lịch sử thay đổi của phiếu này không nằm trong phạm vi quyền chỉnh sửa hiện tại. Dữ liệu lịch sử trước đó đã được ẩn.",
+    "inlineMessagesDeniedTitle": "Không thể xem nội dung trao đổi",
+    "inlineMessagesDeniedDesc": "Tin nhắn của phiếu hiện không khả dụng trong phạm vi quyền đọc. Nội dung trao đổi trước đó đã được ẩn.",
+    "inlineQueueDeniedTitle": "Không có quyền xem hàng chờ hỗ trợ",
+    "inlineQueueDeniedDesc": "Quyền đọc danh sách phiếu không còn hiệu lực. Danh sách và số lượng phiếu trước đó đã được ẩn.",
+    "inlineIncidentsDeniedTitle": "Không có quyền xem danh sách sự cố",
+    "inlineIncidentsDeniedDesc": "Quyền đọc danh sách sự cố không còn hiệu lực. Dữ liệu sự cố và bộ đếm trước đó đã được ẩn.",
+    "cursorErrorEyebrow": "Lỗi phân trang",
+    "cursorErrorTitle": "Không tải được trang đầu của danh sách",
+    "cursorErrorDesc": "Vị trí trang trước đó không còn hợp lệ. Hệ thống đã giữ bộ lọc và thử tải lại từ trang đầu một lần nhưng vẫn lỗi; dữ liệu trang cũ đã được ẩn.",
+    "cursorErrorReloadFirst": "Tải lại trang đầu",
+    "cursorErrorClearFilters": "Xóa bộ lọc"
   },
   "reports": {
     "WEB": "Trang web",
@@ -12500,7 +12527,9 @@
       "STUDENT_NOTIFICATION": "Thông báo học viên",
       "SYSTEM_SETTING": "Cấu hình hệ thống",
       "TICKET": "Phiếu hỗ trợ"
-    }
+    },
+    "inlineDeniedTitle": "Không hiển thị bản ghi nhật ký này",
+    "inlineDeniedDesc": "Bản ghi không còn tồn tại hoặc nằm ngoài phạm vi quyền hiện tại. Nhãn hành động và chi tiết trước đó đã được ẩn."
   },
   "support": {
     "groupLabel": {
