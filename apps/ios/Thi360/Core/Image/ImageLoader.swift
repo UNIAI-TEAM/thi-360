@@ -17,7 +17,7 @@ protocol ImageDataFetching: Sendable {
 final class URLSessionImageDataFetcher: ImageDataFetching, @unchecked Sendable {
     private let session: URLSession
 
-    init(session: URLSession? = nil) {
+    init(session: URLSession? = nil, allowedOrigins: [URL] = []) {
         if let session {
             self.session = session
         } else {
@@ -26,7 +26,11 @@ final class URLSessionImageDataFetcher: ImageDataFetching, @unchecked Sendable {
             config.requestCachePolicy = .reloadIgnoringLocalCacheData
             config.httpCookieStorage = nil
             config.httpShouldSetCookies = false
-            self.session = URLSession(configuration: config)
+            self.session = URLSession(
+                configuration: config,
+                delegate: Thi360RedirectDelegate(allowedOrigins: allowedOrigins, requireApiPath: true),
+                delegateQueue: nil
+            )
         }
     }
 
@@ -114,6 +118,8 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
     private let tokenStore: any TokenStore
     private let refresher: TokenRefresher?
     private let fetcher: any ImageDataFetching
+    private let buildInfo: AppBuildInfo
+    private let apiErrorCodes: ApiErrorCodes
     private let cacheLock = NSLock()
     private let authenticatedCache = NSCache<NSString, CachedImageEntry>()
     private let publicCache = NSCache<NSString, UIImage>()
@@ -123,13 +129,17 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
         apiBaseURL: URL,
         tokenStore: any TokenStore,
         refresher: TokenRefresher? = nil,
-        fetcher: any ImageDataFetching = URLSessionImageDataFetcher(),
+        fetcher: (any ImageDataFetching)? = nil,
+        buildInfo: AppBuildInfo = .current,
+        apiErrorCodes: ApiErrorCodes = .shared,
         maxCachedImages: Int = 100
     ) {
         self.apiBaseURL = apiBaseURL
         self.tokenStore = tokenStore
         self.refresher = refresher
-        self.fetcher = fetcher
+        self.fetcher = fetcher ?? URLSessionImageDataFetcher(allowedOrigins: [apiBaseURL])
+        self.buildInfo = buildInfo
+        self.apiErrorCodes = apiErrorCodes
         self.authenticatedCache.countLimit = maxCachedImages
         self.publicCache.countLimit = maxCachedImages
     }
@@ -245,6 +255,9 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
                 throw CancellationError()
             }
             guard retryStatus == 200 else {
+                if retryStatus >= 400 {
+                    publishApiErrorBodyIfAllowed(retryData, for: url)
+                }
                 if retryStatus == 401 {
                     await PrincipalRequestContext.$snapshot.withValue(snapshot) {
                         await refresher.handleUnrecoverableUnauthorized(accessToken: refreshed.accessToken)
@@ -264,6 +277,9 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
         }
 
         guard statusCode == 200 else {
+            if statusCode >= 400 {
+                publishApiErrorBodyIfAllowed(data, for: url)
+            }
             throw ImageLoaderError.httpStatus(statusCode)
         }
         guard let image = UIImage(data: data) else {
@@ -343,10 +359,27 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
         }
     }
 
+    private func publishApiErrorBodyIfAllowed(_ data: Data, for url: URL) {
+        guard Thi360RequestHeaders.shouldAttachHeaders(
+            to: url,
+            allowedOrigins: [apiBaseURL],
+            requireApiPath: true
+        ) else {
+            return
+        }
+        apiErrorCodes.publishErrorBody(data)
+    }
+
     private func fetchData(url: URL, bearerToken: String?) async throws -> (Data, Int) {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.cachePolicy = .reloadIgnoringLocalCacheData
+        Thi360RequestHeaders.apply(
+            to: &request,
+            allowedOrigins: [apiBaseURL],
+            requireApiPath: true,
+            buildInfo: buildInfo
+        )
         if let bearerToken, !bearerToken.isEmpty {
             request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
         }

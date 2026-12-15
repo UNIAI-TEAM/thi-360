@@ -44,16 +44,21 @@ final class ApiErrorCodes: @unchecked Sendable {
 
     @discardableResult
     func publishErrorBody(_ data: Data, contentEncoding: String? = nil) -> String? {
-        guard !data.isEmpty,
-              let decodedData = Self.decodePayloadData(data, contentEncoding: contentEncoding),
-              let envelope = try? JSONDecoder().decode(ErrorCodeEnvelope.self, from: decodedData)
+        guard !data.isEmpty, data.count <= Self.maxDecompressedBytes else {
+            return nil
+        }
+        // URLSession transparently decompresses gzip/deflate/br while keeping Content-Encoding; try plain JSON first.
+        if let code = Self.extractCode(fromJSON: data) {
+            publish(code)
+            return code
+        }
+        guard let decodedData = Self.decompressPayloadData(data, contentEncoding: contentEncoding),
+              let code = Self.extractCode(fromJSON: decodedData)
         else {
             return nil
         }
-        let trimmed = envelope.code.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        publish(trimmed)
-        return trimmed
+        publish(code)
+        return code
     }
 
     private func removeContinuation(id: UUID) {
@@ -62,7 +67,15 @@ final class ApiErrorCodes: @unchecked Sendable {
         lock.unlock()
     }
 
-    private static func decodePayloadData(_ data: Data, contentEncoding: String?) -> Data? {
+    private static func extractCode(fromJSON data: Data) -> String? {
+        guard let envelope = try? JSONDecoder().decode(ErrorCodeEnvelope.self, from: data) else {
+            return nil
+        }
+        let trimmed = envelope.code.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func decompressPayloadData(_ data: Data, contentEncoding: String?) -> Data? {
         let normalizedEncoding = contentEncoding?
             .split(separator: ",")
             .last?
@@ -80,10 +93,7 @@ final class ApiErrorCodes: @unchecked Sendable {
             }
             return inflateRawDeflate(data, maxOutputBytes: maxDecompressedBytes)
         }
-        if let normalizedEncoding, !normalizedEncoding.isEmpty, normalizedEncoding != "identity" {
-            return nil
-        }
-        return data
+        return nil
     }
 
     private static func gunzip(_ data: Data, maxOutputBytes: Int) -> Data? {

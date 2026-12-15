@@ -29,6 +29,8 @@ Because `devin-mac` is a Devin Cloud session that sleeps when idle and has limit
 
 `Thi360.xcodeproj` is generated from `apps/ios/project.yml` and ignored by `apps/ios/.gitignore` (only `apps/ios/Thi360.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is committed for dependency locking).
 
+`project.yml` runs `options.preGenCommand: node tools/generate-wire-enums.mjs`, which transforms `contracts/mobile/openapi-mobile.json` into three gitignored files under `apps/ios/Thi360/Core/Network/OpenAPI/` (`openapi.json`, `openapi-generator-config.yaml`, `WireEnums.swift`) so every response enum decodes unknown server values into `.UNKNOWN_DEFAULT` without breaking the enclosing response. Run `node --test apps/ios/tools/generate-wire-enums.test.mjs` to verify the generator.
+
 ```bash
 cd apps/ios
 xcodegen generate
@@ -63,7 +65,7 @@ xcodebuild -project Thi360.xcodeproj -scheme Thi360Demo -derivedDataPath Derived
 - `apps/ios/Config/` — `Base.xcconfig` (`IPHONEOS_DEPLOYMENT_TARGET = 18.0`, `INFOPLIST_KEY_CFBundleDisplayName = Thi360`), `Dev.xcconfig`, `Demo.xcconfig`.
 - `apps/ios/Thi360/Thi360.entitlements` — Associated Domains (`applinks:` and `webcredentials:`) for `/reset-password` and `/checkout/result/app`.
 - `apps/ios/Thi360/Core/` — Shared foundation:
-  - `Config/AppEnvironment.swift`, `Network/MobileAPIClient.swift` (generated at build time from `contracts/mobile/openapi-mobile.json`), `Network/AppLogger.swift` (demo log redaction).
+  - `Config/AppEnvironment.swift`, `Network/MobileAPIClient.swift` (OpenAPI client generated at build time from gitignored `Network/OpenAPI/{openapi.json,openapi-generator-config.yaml,WireEnums.swift}` produced by `tools/generate-wire-enums.mjs` from `contracts/mobile/openapi-mobile.json`), `Network/AppLogger.swift` (demo log redaction).
   - `Brand/BrandMark.swift`, `Theme/BrandPalette.swift` (17-token web-parity palette), `Theme/StatusPalette.swift` (8 semantic status tokens verified by `StatusPaletteTests` against `contracts/mobile/appearance/status-colors.json`).
   - `Loading/LoadStateView.swift`, `Layout/ListDetailLayout.swift`, `Layout/TwoColumnLayout.swift`, `Legal/LegalDocumentView.swift`, `Catalog/CatalogOptionsCache.swift`, `Image/ImageLoader.swift` (`URLSession` + in-memory cache cleared on logout).
   - `Preferences/AppPreferences.swift` (`vi` default locale, theme override never following OS dark mode), `Storage/AccountScopedStore.swift` & `Session/SessionCleanup.swift` (account-scoped local persistence & logout/startup cleanup).

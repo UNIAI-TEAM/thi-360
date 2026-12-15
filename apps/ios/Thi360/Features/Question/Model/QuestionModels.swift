@@ -9,6 +9,7 @@ enum QuestionType: String, Codable, Hashable, Sendable, CaseIterable {
     case matching = "MATCHING"
     case essay = "ESSAY"
     case questionSet = "QUESTION_SET"
+    case unknown = "UNKNOWN"
 
     static func parse(_ raw: String?) -> QuestionType? {
         guard let raw else { return nil }
@@ -17,6 +18,8 @@ enum QuestionType: String, Codable, Hashable, Sendable, CaseIterable {
             return .singleChoice
         case "MCQ_MULTI":
             return .multipleChoice
+        case "UNKNOWN", "UNKNOWN_DEFAULT":
+            return nil
         default:
             return QuestionType(rawValue: raw)
         }
@@ -29,6 +32,11 @@ enum QuestionOutcome: String, Codable, Hashable, Sendable, CaseIterable {
     case wrong = "WRONG"
     case blank = "BLANK"
     case pendingReview = "PENDING_REVIEW"
+    case unknown = "UNKNOWN"
+
+    init(rawOrUnknown rawValue: String) {
+        self = QuestionOutcome(rawValue: rawValue) ?? .unknown
+    }
 }
 
 enum AnswerFormat: String, Codable, Hashable, Sendable, CaseIterable {
@@ -188,6 +196,13 @@ indirect enum QuestionItem: Identifiable, Hashable, Sendable {
         passage: String,
         children: [QuestionItem]
     )
+    case unsupported(
+        id: String,
+        displayNo: Int,
+        points: Double,
+        stem: String?,
+        rawType: String
+    )
 
     var id: String {
         switch self {
@@ -198,7 +213,8 @@ indirect enum QuestionItem: Identifiable, Hashable, Sendable {
              let .trueFalse(id, _, _, _, _, _),
              let .matching(id, _, _, _, _, _, _, _, _),
              let .essay(id, _, _, _, _),
-             let .questionSet(id, _, _, _, _, _):
+             let .questionSet(id, _, _, _, _, _),
+             let .unsupported(id, _, _, _, _):
             id
         }
     }
@@ -212,7 +228,8 @@ indirect enum QuestionItem: Identifiable, Hashable, Sendable {
              let .trueFalse(_, displayNo, _, _, _, _),
              let .matching(_, displayNo, _, _, _, _, _, _, _),
              let .essay(_, displayNo, _, _, _),
-             let .questionSet(_, displayNo, _, _, _, _):
+             let .questionSet(_, displayNo, _, _, _, _),
+             let .unsupported(_, displayNo, _, _, _):
             displayNo
         }
     }
@@ -226,7 +243,8 @@ indirect enum QuestionItem: Identifiable, Hashable, Sendable {
              let .trueFalse(_, _, points, _, _, _),
              let .matching(_, _, points, _, _, _, _, _, _),
              let .essay(_, _, points, _, _),
-             let .questionSet(_, _, points, _, _, _):
+             let .questionSet(_, _, points, _, _, _),
+             let .unsupported(_, _, points, _, _):
             points
         }
     }
@@ -240,7 +258,8 @@ indirect enum QuestionItem: Identifiable, Hashable, Sendable {
              let .trueFalse(_, _, _, stem, _, _),
              let .matching(_, _, _, stem, _, _, _, _, _),
              let .essay(_, _, _, stem, _),
-             let .questionSet(_, _, _, stem, _, _):
+             let .questionSet(_, _, _, stem, _, _),
+             let .unsupported(_, _, _, stem, _):
             stem
         }
     }
@@ -266,6 +285,7 @@ indirect enum QuestionItem: Identifiable, Hashable, Sendable {
         case .matching: .matching
         case .essay: .essay
         case .questionSet: .questionSet
+        case .unsupported: .unknown
         }
     }
 

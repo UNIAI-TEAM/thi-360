@@ -7,6 +7,7 @@ enum StudentNotificationKind: String, Codable, Equatable, Hashable, Sendable, Ca
     case appealApproved = "APPEAL_APPROVED"
     case appealRejected = "APPEAL_REJECTED"
     case announcement = "ANNOUNCEMENT"
+    case unknown = "UNKNOWN"
 }
 
 struct AnnouncementLink: Codable, Equatable, Hashable, Sendable {
@@ -179,14 +180,32 @@ struct AnnouncementNotificationData: Identifiable, Equatable, Hashable, Sendable
     }
 }
 
+struct UnknownNotificationData: Identifiable, Equatable, Hashable, Sendable {
+    let id: String
+    let rawKind: String
+    let createdAt: Date
+    let readAt: Date?
+
+    func markedRead(at date: Date) -> UnknownNotificationData {
+        UnknownNotificationData(
+            id: id,
+            rawKind: rawKind,
+            createdAt: createdAt,
+            readAt: readAt ?? date
+        )
+    }
+}
+
 enum StudentNotification: Identifiable, Equatable, Hashable, Sendable {
     case system(SystemNotificationData)
     case announcement(AnnouncementNotificationData)
+    case unknown(UnknownNotificationData)
 
     var id: String {
         switch self {
         case let .system(data): data.id
         case let .announcement(data): data.id
+        case let .unknown(data): data.id
         }
     }
 
@@ -194,26 +213,27 @@ enum StudentNotification: Identifiable, Equatable, Hashable, Sendable {
         switch self {
         case let .system(data): data.kind
         case .announcement: .announcement
+        case .unknown: .unknown
         }
     }
 
     var attemptId: String? {
         switch self {
         case let .system(data): data.attemptId
-        case .announcement: nil
+        case .announcement, .unknown: nil
         }
     }
 
     var payload: StudentNotificationPayload {
         switch self {
         case let .system(data): data.payload
-        case .announcement: StudentNotificationPayload()
+        case .announcement, .unknown: StudentNotificationPayload()
         }
     }
 
     var announcementData: AnnouncementNotificationData? {
         switch self {
-        case .system: nil
+        case .system, .unknown: nil
         case let .announcement(data): data
         }
     }
@@ -222,6 +242,7 @@ enum StudentNotification: Identifiable, Equatable, Hashable, Sendable {
         switch self {
         case let .system(data): data.createdAt
         case let .announcement(data): data.createdAt
+        case let .unknown(data): data.createdAt
         }
     }
 
@@ -229,6 +250,7 @@ enum StudentNotification: Identifiable, Equatable, Hashable, Sendable {
         switch self {
         case let .system(data): data.readAt
         case let .announcement(data): data.readAt
+        case let .unknown(data): data.readAt
         }
     }
 
@@ -262,6 +284,8 @@ enum StudentNotification: Identifiable, Equatable, Hashable, Sendable {
             .system(data.markedRead(at: date))
         case let .announcement(data):
             .announcement(data.markedRead(at: date))
+        case let .unknown(data):
+            .unknown(data.markedRead(at: date))
         }
     }
 }
@@ -270,19 +294,16 @@ typealias StudentNotificationItem = StudentNotification
 
 extension StudentNotification: Decodable {
     private enum DiscriminatorKey: String, CodingKey {
+        case id
         case kind
+        case createdAt
+        case readAt
     }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: DiscriminatorKey.self)
         let rawKind = try container.decode(String.self, forKey: .kind)
-        guard let kind = StudentNotificationKind(rawValue: rawKind) else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .kind,
-                in: container,
-                debugDescription: "Unknown StudentNotification kind: \(rawKind)"
-            )
-        }
+        let kind = StudentNotificationKind(rawValue: rawKind) ?? .unknown
         switch kind {
         case .announcement:
             let dto = try Components.Schemas.AnnouncementNotificationView(from: decoder)
@@ -329,6 +350,18 @@ extension StudentNotification: Decodable {
                     readAt: dto.value2.readAt
                 )
             )
+        case .unknown:
+            let id = (try? container.decodeIfPresent(String.self, forKey: .id)) ?? UUID().uuidString
+            let createdAt = (try? container.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
+            let readAt = try? container.decodeIfPresent(Date.self, forKey: .readAt)
+            self = .unknown(
+                UnknownNotificationData(
+                    id: id,
+                    rawKind: rawKind,
+                    createdAt: createdAt,
+                    readAt: readAt
+                )
+            )
         }
     }
 }
@@ -370,6 +403,8 @@ enum NotificationFormat {
         switch item {
         case let .announcement(data):
             return data.title
+        case .unknown:
+            return UnknownDataStrings.updateToView(locale: locale)
         case let .system(data):
             switch data.kind {
             case .essayGraded:
@@ -383,7 +418,7 @@ enum NotificationFormat {
                 return NotificationsStrings.text("notifications.kind.appealApproved.title", locale: locale)
             case .appealRejected:
                 return NotificationsStrings.text("notifications.kind.appealRejected.title", locale: locale)
-            case .announcement:
+            case .announcement, .unknown:
                 return ""
             }
         }
@@ -393,6 +428,8 @@ enum NotificationFormat {
         switch item {
         case let .announcement(data):
             return data.body
+        case .unknown:
+            return UnknownDataStrings.notificationBody(locale: locale)
         case let .system(data):
             let examName = data.payload.examName ?? ""
             var parts: [String] = []
@@ -461,7 +498,7 @@ enum NotificationFormat {
                 if let reason = data.payload.rejectReason, !reason.isEmpty {
                     parts.append(reason)
                 }
-            case .announcement:
+            case .announcement, .unknown:
                 break
             }
 
@@ -476,6 +513,7 @@ enum NotificationFormat {
         case .appealApproved: "hand.thumbsup.fill"
         case .appealRejected: "xmark.circle.fill"
         case .announcement: "megaphone.fill"
+        case .unknown: "bell.fill"
         }
     }
 }

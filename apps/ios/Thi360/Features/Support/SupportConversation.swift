@@ -59,10 +59,10 @@ struct SupportConversation: View {
                     }
                     HStack(spacing: 8) {
                         SupportStatusChip(
-                            label: s("support." + ticket.state),
+                            label: SupportFormatting.ticketStateLabel(for: ticket.state, locale: locale),
                             tone: SupportFormatting.ticketStateTone(for: ticket.state)
                         )
-                        Text(s("support." + ticket.category.rawValue))
+                        Text(SupportFormatting.categoryLabel(for: ticket.category.rawValue, locale: locale))
                             .font(.subheadline)
                             .foregroundStyle(palette.textSecondaryColor)
                     }
@@ -93,7 +93,7 @@ struct SupportConversation: View {
                     } else {
                         ForEach(messages) { m in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(s("support." + m.author)).font(.headline)
+                                Text(SupportFormatting.authorLabel(for: m.author, locale: locale)).font(.headline)
                                 Text(verbatim: m.text).accessibilityIdentifier("support.message." + m.id.uuidString.lowercased())
                                 Text(verbatim: SupportInbox.time(m.receivedAt))
                                     .font(.caption)
@@ -115,7 +115,7 @@ struct SupportConversation: View {
                     }
                 }
                 Section {
-                    if ticket.state != "RESOLVED" {
+                    if SupportFormatting.isReplyAllowed(ticketState: ticket.state) {
                         SupportEditor(services: services, target: .message(id), source: nil, related: nil, locale: locale,
                                       onRecorded: { ack in
                                           updates.acknowledge(message: ack.messageID)

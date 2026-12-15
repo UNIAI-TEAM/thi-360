@@ -21,7 +21,7 @@ struct OpenAPIAccountDeletionService: AccountDeletionServiceProtocol {
                 let payload = try response.body.json
                 return DeletionCheck(
                     canDelete: payload.canDelete,
-                    blockers: payload.blockers.compactMap { DeletionBlocker(rawValue: $0.rawValue) },
+                    blockers: payload.blockers.map { DeletionBlocker(rawValue: $0.rawValue) ?? .unknown },
                     unusedAttempts: Int(payload.unusedAttempts),
                     pendingGrading: payload.pendingGrading
                 )
@@ -76,7 +76,7 @@ struct OpenAPIAccountDeletionService: AccountDeletionServiceProtocol {
             case let .conflict(response):
                 let payload = try response.body.json
                 if payload.code == "ACCOUNT_DELETION_BLOCKED" {
-                    let blockers = payload.blockers.compactMap { DeletionBlocker(rawValue: $0.rawValue) }
+                    let blockers = payload.blockers.map { DeletionBlocker(rawValue: $0.rawValue) ?? .unknown }
                     return .blocked(blockers)
                 }
                 return .failed(.server)

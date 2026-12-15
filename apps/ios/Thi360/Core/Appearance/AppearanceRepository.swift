@@ -15,13 +15,36 @@ protocol AppearanceFetching: Sendable {
 
 struct URLSessionAppearanceFetcher: AppearanceFetching, Sendable {
     let endpointURL: URL
+    private let webBaseURL: URL
     private let session: URLSession
+    private let buildInfo: AppBuildInfo
+    private let apiErrorCodes: ApiErrorCodes
 
-    init(webBaseURL: URL, session: URLSession = .shared) {
+    init(
+        webBaseURL: URL,
+        session: URLSession? = nil,
+        buildInfo: AppBuildInfo = .current,
+        apiErrorCodes: ApiErrorCodes = .shared
+    ) {
+        self.webBaseURL = webBaseURL
         self.endpointURL = webBaseURL
             .appendingPathComponent("mobile")
             .appendingPathComponent("appearance-tokens.json")
-        self.session = session
+        self.buildInfo = buildInfo
+        self.apiErrorCodes = apiErrorCodes
+        if let session {
+            self.session = session
+        } else {
+            let config = URLSessionConfiguration.ephemeral
+            config.urlCache = nil
+            config.httpCookieStorage = nil
+            config.httpShouldSetCookies = false
+            self.session = URLSession(
+                configuration: config,
+                delegate: Thi360RedirectDelegate(allowedOrigins: [webBaseURL], requireApiPath: false),
+                delegateQueue: nil
+            )
+        }
     }
 
     func fetch(ifNoneMatch: String?) async -> AppearanceFetchResult {
@@ -30,6 +53,12 @@ struct URLSessionAppearanceFetcher: AppearanceFetching, Sendable {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 8
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        Thi360RequestHeaders.apply(
+            to: &request,
+            allowedOrigins: [webBaseURL],
+            requireApiPath: false,
+            buildInfo: buildInfo
+        )
         if let ifNoneMatch, !ifNoneMatch.isEmpty {
             request.setValue(ifNoneMatch, forHTTPHeaderField: "If-None-Match")
         }
@@ -38,6 +67,12 @@ struct URLSessionAppearanceFetcher: AppearanceFetching, Sendable {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
                 return .unavailable
+            }
+            if http.statusCode >= 400 {
+                apiErrorCodes.publishErrorBody(
+                    data,
+                    contentEncoding: http.value(forHTTPHeaderField: "Content-Encoding")
+                )
             }
             switch http.statusCode {
             case 304:

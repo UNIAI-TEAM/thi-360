@@ -43,6 +43,7 @@ enum ReadOnlyReason: Equatable, Sendable {
     case attemptNotInProgress
     case partNotOpen
     case closed(ClosedReason)
+    case unsupportedAttemptState
 }
 
 enum EditSessionState: Equatable, Sendable {

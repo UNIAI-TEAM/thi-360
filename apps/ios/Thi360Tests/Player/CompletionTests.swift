@@ -4,7 +4,7 @@ import XCTest
 
 final class CompletionTests: XCTestCase {
     func testAllQuestionTypesCompletionAndEssayWordLimit() {
-        func makeItem(_ type: Components.Schemas.AttemptItemView.questionTypePayload) -> Components.Schemas.AttemptItemView {
+        func makeItem(_ type: WireEnum.AttemptItemViewQuestionType) -> Components.Schemas.AttemptItemView {
             Components.Schemas.AttemptItemView(itemId: "item-1", questionType: type)
         }
 

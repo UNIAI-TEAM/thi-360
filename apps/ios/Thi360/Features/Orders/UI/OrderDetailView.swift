@@ -559,9 +559,9 @@ struct OrderDetailView: View {
             if sorted.isEmpty {
                 Text(
                     PaymentStrings.text(
-                        order.paymentMethod == .FREE
-                            ? "orders.detail.payments.empty"
-                            : "orders.detail.payments.emptyVnpay",
+                        order.paymentMethod == .VNPAY
+                            ? "orders.detail.payments.emptyVnpay"
+                            : "orders.detail.payments.empty",
                         locale: locale
                     )
                 )

@@ -412,7 +412,7 @@ final class AnalysisViewModel {
                     expectedLoadGeneration: expectedLoadGeneration,
                     expectedCommentaryGeneration: expectedCommentaryGeneration
                 )
-            case .none:
+            case .none, .unknown:
                 state.commentaryState = .outdated(previous: previous, refresh: .none)
             }
 
@@ -423,7 +423,7 @@ final class AnalysisViewModel {
                 expectedCommentaryGeneration: expectedCommentaryGeneration
             )
 
-        case .ready, .failed, .paused, .noBenefit, .notEnoughData, .hidden, .mediaUnsupported:
+        case .ready, .failed, .paused, .noBenefit, .notEnoughData, .hidden, .mediaUnsupported, .unknown:
             state.commentaryState = payload.state
         }
     }

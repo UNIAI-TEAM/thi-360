@@ -98,7 +98,17 @@ struct MyExamCardButtons: Equatable, Sendable {
 }
 
 enum CardButtons {
+    private static let knownCardStates: Set<String> = ["IN_PROGRESS", "CAN_START", "CHECKING", "EXHAUSTED", "NONE"]
+
     static func of(_ card: MyExamCard) -> MyExamCardButtons {
+        guard knownCardStates.contains(card.state) else {
+            return MyExamCardButtons(
+                continueAttemptId: nil,
+                startEntitlementId: nil,
+                viewResultAttemptId: nil,
+                showsHistory: false
+            )
+        }
         let actionSet = Set(card.actions)
 
         let activeAttemptId = trimmedNonEmpty(card.activeAttemptId)

@@ -1,10 +1,35 @@
 import Foundation
 import OpenAPIRuntime
 
+struct SupportTicketCategory: Codable, Hashable, Sendable {
+    let rawValue: String
+
+    var known: SupportCategory? {
+        SupportCategory(rawValue: rawValue)
+    }
+
+    init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    init(_ category: SupportCategory) {
+        self.rawValue = category.rawValue
+    }
+
+    init(from decoder: Decoder) throws {
+        self.rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
 struct SupportTicket: Codable, Identifiable, Sendable {
     let ticketId: UUID
     var id: UUID { ticketId }
-    let category: SupportCategory
+    let category: SupportTicketCategory
     let state: String
     let receivedAt: Date
     let code: String?
@@ -16,6 +41,24 @@ struct SupportTicket: Codable, Identifiable, Sendable {
 
     var displayCode: String? {
         SupportFormatting.normalizedTicketCode(code)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ticketId, category, state, receivedAt, code, shortTitle, latestVisibleAt, publicDeadlineAt, relatedTicketId, source
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ticketId = try c.decode(UUID.self, forKey: .ticketId)
+        category = try c.decode(SupportTicketCategory.self, forKey: .category)
+        state = try c.decode(String.self, forKey: .state)
+        receivedAt = try c.decode(Date.self, forKey: .receivedAt)
+        code = try c.decodeIfPresent(String.self, forKey: .code)
+        shortTitle = try c.decodeIfPresent(String.self, forKey: .shortTitle)
+        latestVisibleAt = try c.decodeIfPresent(Date.self, forKey: .latestVisibleAt)
+        publicDeadlineAt = try c.decodeIfPresent(Date.self, forKey: .publicDeadlineAt)
+        relatedTicketId = try c.decodeIfPresent(UUID.self, forKey: .relatedTicketId)
+        source = try? c.decodeIfPresent(SupportSource.self, forKey: .source)
     }
 }
 
@@ -178,7 +221,8 @@ struct SupportGateway: SupportSubmissionService {
         switch try await client.putMySupportUpload(path: .init(messageKey: key, fileKey: fileKey), body: body) {
         case let .ok(r):
             let status = try r.body.json
-            return .init(id: fileKey, suffix: selected.media.rawValue, fileID: try fileID(status.fileId), state: status.state.rawValue, name: name)
+            let mappedState = status.state == .UNKNOWN_DEFAULT ? "UNKNOWN" : status.state.rawValue
+            return .init(id: fileKey, suffix: selected.media.rawValue, fileID: try fileID(status.fileId), state: mappedState, name: name)
         case .contentTooLarge, .unsupportedMediaType:
             throw SupportFailure.invalidFile
         case .forbidden:
@@ -198,7 +242,8 @@ struct SupportGateway: SupportSubmissionService {
         switch try await client.getMySupportUpload(path: .init(messageKey: key, fileKey: attachment.id)) {
         case let .ok(r):
             let remote = try await MobileAPIClient.decodeJSONBody(Components.Schemas.SupportUploadStatus.self, from: r.body.any)
-            return .init(id: attachment.id, suffix: attachment.suffix, fileID: try fileID(remote.fileId), state: remote.state.rawValue, name: attachment.name)
+            let mappedState = remote.state == .UNKNOWN_DEFAULT ? "UNKNOWN" : remote.state.rawValue
+            return .init(id: attachment.id, suffix: attachment.suffix, fileID: try fileID(remote.fileId), state: mappedState, name: attachment.name)
         case .notFound:
             return nil
         case .forbidden:

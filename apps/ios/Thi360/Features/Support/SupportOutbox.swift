@@ -49,6 +49,36 @@ enum SupportFormatting {
         }
     }
 
+    static func ticketStateLabel(for state: String, locale: AppLocale) -> String {
+        switch state.uppercased() {
+        case "NEW", "IN_PROGRESS", "RESOLVED":
+            return SupportStrings.text("support." + state.uppercased(), locale)
+        default:
+            return UnknownDataStrings.updateToView(locale: locale)
+        }
+    }
+
+    static func categoryLabel(for rawCategory: String, locale: AppLocale) -> String {
+        if let known = SupportCategory(rawValue: rawCategory.uppercased()) {
+            return SupportStrings.text("support." + known.rawValue, locale)
+        }
+        return UnknownDataStrings.updateToView(locale: locale)
+    }
+
+    static func authorLabel(for author: String, locale: AppLocale) -> String {
+        switch author.uppercased() {
+        case "STUDENT", "STAFF", "SYSTEM":
+            return SupportStrings.text("support." + author.uppercased(), locale)
+        default:
+            return UnknownDataStrings.updateToView(locale: locale)
+        }
+    }
+
+    static func isReplyAllowed(ticketState: String) -> Bool {
+        let normalized = ticketState.uppercased()
+        return normalized == "NEW" || normalized == "IN_PROGRESS"
+    }
+
     static func fileErrorKey(for error: Error) -> String {
         switch error as? SupportFailure {
         case .invalidFile?, .invalidIntent?:

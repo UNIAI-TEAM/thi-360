@@ -249,11 +249,11 @@ struct SupportInbox: View {
                             .lineLimit(2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         SupportStatusChip(
-                            label: s("support." + row.state),
+                            label: SupportFormatting.ticketStateLabel(for: row.state, locale: locale),
                             tone: SupportFormatting.ticketStateTone(for: row.state)
                         )
                     }
-                    Text(s("support." + row.category.rawValue))
+                    Text(SupportFormatting.categoryLabel(for: row.category.rawValue, locale: locale))
                         .font(.subheadline)
                         .foregroundStyle(palette.textSecondaryColor)
                     HStack(spacing: 8) {

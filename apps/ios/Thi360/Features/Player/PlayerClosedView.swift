@@ -164,7 +164,7 @@ struct PlayerClosedView: View {
             return (label, statusPalette.warningColor, statusPalette.warningBgColor)
         case .GRADING_ERROR:
             return (label, palette.dangerTextColor, palette.dangerBgColor)
-        case .STARTING, .IN_PROGRESS, .ABORTED:
+        case .STARTING, .IN_PROGRESS, .ABORTED, .UNKNOWN_DEFAULT:
             return nil
         }
     }

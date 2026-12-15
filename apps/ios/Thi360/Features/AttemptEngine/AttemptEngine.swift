@@ -468,12 +468,21 @@ final class AttemptEngine {
 
     @discardableResult
     private func reloadStateFromServer(reconcileLocalDrafts: Bool) async -> Components.Schemas.AttemptStateResponse? {
+        let wasRecoverableReadOnly: Bool
+        switch editSession.state {
+        case .readOnly(.unsupportedAttemptState), .readOnly(.attemptNotInProgress):
+            wasRecoverableReadOnly = true
+        default:
+            wasRecoverableReadOnly = false
+        }
+        let shouldLoadDiskDrafts = reconcileLocalDrafts || wasRecoverableReadOnly
+
         do {
             let snapshot = try await api.getState(attemptId: attemptId)
             guard !disposed, !Task.isCancelled else { return nil }
 
             let diskDrafts: [ItemID: ItemDraftRecord]
-            if reconcileLocalDrafts {
+            if shouldLoadDiskDrafts {
                 let ids = Self.extractLeafItemIds(from: snapshot.response)
                 diskDrafts = await draftStore.loadDrafts(attemptId: attemptId, knownItemIds: ids)
             } else {
@@ -489,8 +498,13 @@ final class AttemptEngine {
 
             if snapshot.response.state == .IN_PROGRESS {
                 state.finishedAt = nil
+                state.closed = nil
+                explicitClosedReason = nil
                 updatePositionAfterReload(snapshot.response, previous: previousPosition)
                 refreshCountdownAndPolling()
+                if wasRecoverableReadOnly {
+                    editSession.startClaim()
+                }
                 recomputeSaveStatus()
             } else {
                 await applyNonInProgressState(snapshot.response)
@@ -521,6 +535,11 @@ final class AttemptEngine {
             state.closed = nil
             state.clock = .none
 
+        case .UNKNOWN_DEFAULT:
+            editSession.markReadOnly(.unsupportedAttemptState)
+            state.closed = nil
+            state.clock = .none
+
         case .ABORTED:
             isClosing = true
             defer { isClosing = false }
@@ -540,7 +559,7 @@ final class AttemptEngine {
             state.closed = reason
             emitAttemptClosedOnce(reason)
 
-        default:
+        case .GRADING, .PENDING_REVIEW, .SCORED, .GRADING_ERROR:
             isClosing = true
             defer { isClosing = false }
             let inferred = PartSelection.inferClosedReason(from: attempt) ?? .submitted
@@ -559,6 +578,9 @@ final class AttemptEngine {
             )
             state.closed = resolved
             emitAttemptClosedOnce(resolved)
+
+        case .IN_PROGRESS:
+            break
         }
 
         recomputeSaveStatus()
@@ -739,6 +761,15 @@ final class AttemptEngine {
                     self.state.closed = fallback
                     self.emitAttemptClosedOnce(fallback)
                 }
+            }
+
+        case let .unknownState(serverNow):
+            if let serverNow {
+                serverClock.reanchor(serverNow: serverNow, at: clock.now)
+            }
+            loadTask?.cancel()
+            loadTask = Task { @MainActor [weak self] in
+                _ = await self?.reloadStateFromServer(reconcileLocalDrafts: false)
             }
 
         case .evicted:
@@ -930,10 +961,12 @@ final class AttemptEngine {
     }
 
     private func isClosedOutcome(_ outcome: HeartbeatOutcome) -> Bool {
-        if case .attemptClosed = outcome {
+        switch outcome {
+        case .attemptClosed, .unknownState:
             return true
+        default:
+            return false
         }
-        return false
     }
 
     private func runFinishPart(
@@ -1142,8 +1175,18 @@ final class AttemptEngine {
         guard let fresh = await reloadStateFromServer(reconcileLocalDrafts: false), !disposed else {
             return
         }
+        if fresh.state == .UNKNOWN_DEFAULT {
+            partCommands.clearUnconfirmedFinishPart()
+            state.command = .idle
+            return
+        }
         let targetPart = fresh.parts?.first { $0.partId == partId }
-        if fresh.state != .IN_PROGRESS || targetPart == nil || targetPart?.state != .OPEN {
+        if targetPart?.state == .UNKNOWN_DEFAULT {
+            partCommands.clearUnconfirmedFinishPart()
+            state.command = .idle
+            return
+        }
+        if PartSelection.isClosedAttemptState(fresh.state) || targetPart == nil || PartSelection.isClosedPartState(targetPart?.state) {
             partCommands.clearUnconfirmedFinishPart()
             state.command = .idle
             if let partId {
@@ -1171,7 +1214,11 @@ final class AttemptEngine {
         guard let fresh = await reloadStateFromServer(reconcileLocalDrafts: false), !disposed else {
             return
         }
-        if fresh.state != .IN_PROGRESS {
+        if fresh.state == .UNKNOWN_DEFAULT {
+            state.command = .idle
+            return
+        }
+        if PartSelection.isClosedAttemptState(fresh.state) {
             await partCommands.clearSubmitIdempotencyKey()
             state.command = .idle
         } else {
@@ -1234,7 +1281,7 @@ final class AttemptEngine {
                     } else {
                         partPolling.stop()
                     }
-                case .GENERATION_FAILED:
+                case .GENERATION_FAILED, .UNKNOWN_DEFAULT:
                     partPolling.stop()
                 default:
                     partPolling.stop()
@@ -1433,6 +1480,8 @@ final class AttemptEngine {
 
     private func recomputeSaveStatus() {
         let hasDirty = saveQueue.hasDirtyChanges
+        let hasFlushableDirty = saveQueue.hasFlushableDirtyChanges
+        let hasUnacked = saveQueue.hasUnackedChanges
         let inFlight = saveQueue.isFlushInFlight
         let online = connectivity.isOnline
 
@@ -1452,8 +1501,12 @@ final class AttemptEngine {
             state.save = .unsaved(claimReason)
             return
         }
-        if hasDirty || inFlight {
+        if hasFlushableDirty || inFlight {
             state.save = .saving
+            return
+        }
+        if hasUnacked {
+            state.save = .unsaved(.serverError)
             return
         }
         state.save = .saved
@@ -1499,7 +1552,7 @@ final class AttemptEngine {
         return parts.first
     }
 
-    private func partState(for partId: PartID) -> Components.Schemas.AttemptPartStateView.statePayload? {
+    private func partState(for partId: PartID) -> WireEnum.AttemptPartStateViewState? {
         state.attempt?.parts?.first { $0.partId == partId }?.state
     }
 
