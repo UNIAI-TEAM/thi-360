@@ -2,6 +2,8 @@
 
 # PROGRESS — Thi 360
 
+**15/12 · Cook tổng hợp: tạm dừng 17:36 (`integration/tong-hop` @`30f25bde9`, 255/415 điểm).** Mới gộp: V1 (UNI-3362), X5 (UNI-3368), UNI-3371. Đã duyệt đạt, chờ kiểm thử hoặc chờ gộp: S8, S9, S10, A8, V3. Đang sửa: S11 (UNI-3321), đường găng của phần iOS. Code xong, chờ duyệt: V4, X4, X6, X7, X8, X9. Chưa mở: V6, QA. Chi tiết từng lane và bước tiếp theo: `.thi360-dev/tong-hop/handover-2026-12-15-1800.md`.
+
 **15/12 · UNI-3371 (`feature/UNI-3371-ho-so-9-ky-thi`).** Hồ sơ mặc định của 9 kỳ thi (HSA, QDA, BCA, V-ACT, SPT, SP2E, THPTQG, H-SCA, V-SAT) chuyển từ seed dev sang migration chính `V202612150330__exam_kind_profiles.sql`, tìm kỳ theo mã và giữ nguyên hồ sơ đã có; seed dev bỏ phần trùng. BE-IT trên Devin (chỉ các lớp liên quan): 184 ca, 169 xanh; 15 ca đỏ trùng với bản gốc `645b73edd` (UNI-3374).
 
 **15/12 · Cook tổng hợp: đóng cổng sóng 3 (`integration/tong-hop` @`1822d8317`, 172/327 điểm).** Đã merge toàn bộ sóng 1–3, gần nhất là P4 (UNI-3298 hàng việc push), S7 (UNI-3317 phát đơn hàng và nhật ký), A2 (UNI-3347 ảnh đại diện trên máy chủ). `develop` không có commit mới kể từ cổng trước; không có dòng kiểm hoãn tới cổng 3. Đang làm: P6, P7, S2, S5, O3, A4, A5 (máy cty), A6, A7; chờ mở: A8, rồi sóng 5–7. Nghiệp vụ cần người dùng biết: ô "lý do" ở thiết kế O3 không làm vì B1.4 chỉ có `{version}` (D-32). Hồ sơ: `.thi360-dev/tong-hop/` (status.md, integration-log.md, decisions.md).
