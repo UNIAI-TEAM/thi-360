@@ -9,7 +9,14 @@ import {
   updateMyProfile,
   uploadMyAvatar,
 } from "@thi360/api-client";
-import { ApiStatusError, createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
+import {
+  ApiStatusError,
+  createBrowserApiClient,
+  createUnboundApiClient,
+  studentPrincipalGuard,
+  toApiStatusError,
+} from "@/lib/api/client";
+import { notifyStudentSessionOpened } from "@/lib/realtime/session-sync";
 
 export type RegisterRequest = components["schemas"]["RegisterRequest"];
 export type RegisterStartResponse = components["schemas"]["RegisterStartResponse"];
@@ -107,13 +114,15 @@ export async function resendRegistrationCode(registrationId: string): Promise<Re
 }
 
 export async function verifyRegistration(registrationId: string, code: string): Promise<RegisterResponse> {
-  const client = createBrowserApiClient();
+  const client = createUnboundApiClient();
   const { data, error, response } = await client.POST("/api/v1/auth/register/verify", {
     body: { registrationId, code },
   });
   if (!response.ok || !data) {
     throw toEmailCodeStatusError(response.status, error);
   }
+  studentPrincipalGuard.reset();
+  notifyStudentSessionOpened();
   return data;
 }
 

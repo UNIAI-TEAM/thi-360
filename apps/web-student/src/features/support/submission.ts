@@ -1,6 +1,7 @@
 import { createLearnerSupportAdapter, SupportHttpError, type components } from "@thi360/api-client";
 import { z } from "zod";
 import { readCookieValue, XSRF_COOKIE_NAME } from "@thi360/web-kit/client";
+import { isSessionLoss } from "@thi360/web-kit/realtime";
 import { ApiStatusError, createBrowserApiClient } from "@/lib/api/client";
 import { loadSession } from "@/features/session/api";
 
@@ -10,18 +11,72 @@ export class IntakeDenied extends Error {
 /** The learner started an attempt; support writes wait until it ends. */
 export class AttemptActive extends Error {}
 
-export const supportApi = (marker: string | null, revoke?: () => void, beforeWrite?: () => Promise<void>) => {
+export class SessionMarkerRotatedError extends Error {
+  constructor() {
+    super("Session marker rotated while reading support data");
+    this.name = "SessionMarkerRotatedError";
+  }
+}
+
+async function readForbiddenCode(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.clone().json()) as { code?: unknown } | null;
+    return typeof body?.code === "string" && body.code.length > 0 ? body.code : null;
+  } catch {
+    return null;
+  }
+}
+
+export const supportApi = (
+  marker: string | null,
+  revoke?: () => void,
+  beforeWrite?: () => Promise<void>,
+  onMarkerRotated?: () => void,
+) => {
   const client = createBrowserApiClient();
-  function unchanged() {
+  function unchangedForWrite() {
     if (sessionMarker() !== marker) { revoke?.(); throw new SupportHttpError(401, undefined); }
   }
-  client.use({ async onRequest({ request }) {
-    unchanged();
-    if (!["GET", "HEAD"].includes(request.method)) { await beforeWrite?.(); unchanged(); }
-  }, onResponse({ request, response }) {
-    unchanged();
-    if (response.status === 401 || (response.status === 403 && ["GET", "HEAD"].includes(request.method) && !new URL(request.url).pathname.endsWith("/intake-state"))) revoke?.();
-  } });
+  function handleReadMarkerChange(response?: Response) {
+    if (sessionMarker() === marker) return;
+    if (response) {
+      void response.body?.cancel().catch(() => {});
+    }
+    if (onMarkerRotated) {
+      onMarkerRotated();
+      throw new SessionMarkerRotatedError();
+    }
+    revoke?.();
+    throw new SupportHttpError(401, undefined);
+  }
+  client.use({
+    async onRequest({ request }) {
+      const isRead = request.method === "GET" || request.method === "HEAD";
+      if (isRead) {
+        handleReadMarkerChange();
+        return;
+      }
+      unchangedForWrite();
+      await beforeWrite?.();
+      unchangedForWrite();
+    },
+    async onResponse({ request, response }) {
+      const isRead = request.method === "GET" || request.method === "HEAD";
+      if (isRead) {
+        handleReadMarkerChange(response);
+      } else {
+        unchangedForWrite();
+      }
+      if (response.status === 401) {
+        revoke?.();
+      } else if (response.status === 403) {
+        const code = await readForbiddenCode(response);
+        if (isSessionLoss({ status: 403, code })) {
+          revoke?.();
+        }
+      }
+    },
+  });
   return createLearnerSupportAdapter(client);
 };
 export type SupportApi = ReturnType<typeof supportApi>;
@@ -47,7 +102,7 @@ export function deliver(api: SupportApi, intent: Intent, mode: "submit" | "resum
     : api.addMySupportMessage(intent.ticketId, intent.command, mode);
 }
 export function isSessionDenial(error: unknown) {
-  return (error instanceof ApiStatusError || error instanceof SupportHttpError) && (error.status === 401 || error.status === 403);
+  return isSessionLoss(error);
 }
 export function supportError(error: unknown) {
   if (error instanceof IntakeDenied) return error.decision === "closed" ? "closed" : "failed";

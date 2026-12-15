@@ -1249,4 +1249,40 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
     expect(pendingThenScored).toHaveBeenCalledTimes(2);
     view.unmount();
   });
+
+  it("AC-8 (#8): 200 -> 403 tài nguyên ẩn điểm cũ và hiện khối từ chối tại chỗ không có nút đăng nhập bằng tài khoản khác", async () => {
+    vi.useFakeTimers();
+    const loadResult = vi
+      .fn<(id: string) => Promise<AttemptResultResponse>>()
+      .mockResolvedValueOnce(
+        makeResult({ state: "PENDING_REVIEW", examName: "Đề cần ẩn khi 403", displayScore: 120, rawMaxScore: 150 }),
+      )
+      .mockRejectedValueOnce(new ApiStatusError(403, "Forbidden", { code: "ATTEMPT_FORBIDDEN" }));
+
+    const view = renderWithProviders(
+      <AttemptResultView
+        attemptId="11111111-1111-4111-8111-111111111403"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={loadResult}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(screen.getByRole("heading", { level: 1, name: "Đề cần ẩn khi 403" })).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(screen.queryByRole("heading", { level: 1, name: "Đề cần ẩn khi 403" })).toBeNull();
+    expect(screen.queryByText("120")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đăng nhập bằng tài khoản khác" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Đăng nhập bằng tài khoản khác" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Bạn không có quyền xem kết quả này" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Lịch sử luyện thi" }).length).toBeGreaterThanOrEqual(1);
+    view.unmount();
+  });
 });

@@ -1,12 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Button, EmptyState, formatDateTime, randomUuid, Skeleton, StatusChip } from "@thi360/ui";
-import { CheckCircle2, Clock, RefreshCw, TriangleAlert, XCircle } from "lucide-react";
+import { Button, EmptyState, formatDateTime, randomUuid, Skeleton, StatusChip, StatusPage } from "@thi360/ui";
+import { createSyncGate, useRealtimeSync, type SyncGate } from "@thi360/web-kit/realtime";
+import { CheckCircle2, Clock, Lock, RefreshCw, TriangleAlert, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { withCallbackUrl } from "@/features/account/account-links";
 import {
@@ -31,6 +32,8 @@ import { loadOptionalSession, type OptionalSessionLoader } from "@/features/sess
 import { useOptionalSession } from "@/features/session/use-optional-session";
 import { ApiStatusError } from "@/lib/api/client";
 import { adminUrl } from "@/lib/env";
+import { useGatedQuery } from "@/lib/realtime/gated-query";
+import { checkoutOrderSource } from "@/lib/realtime/sources";
 import { VNPAY_RETURN_QUERY_KEY, verifyVnpayReturn, type VnpayReturnVerifier } from "./api";
 import { settleCheckout } from "./checkout-session";
 
@@ -146,14 +149,19 @@ export function CheckoutResultView({
       (!hasVnpParams || (verifyQuery.isSuccess && !isInvalidSignature && !isVerifyNotFound)),
   );
 
-  const orderQuery = useQuery({
+  const orderSource = useMemo(
+    () => (verifiedOrderCode ? checkoutOrderSource(verifiedOrderCode) : null),
+    [verifiedOrderCode],
+  );
+
+  const orderQuery = useGatedQuery(orderSource, {
     queryKey: MY_ORDER_DETAIL_QUERY_KEY(verifiedOrderCode, session?.id ?? null),
     queryFn: () => loadOrderDetail(verifiedOrderCode),
     enabled: canLoadOrder,
     retry: false,
   });
 
-  const order = orderQuery.data;
+  const order = orderQuery.isDenied ? undefined : orderQuery.data;
   const settledRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -166,10 +174,13 @@ export function CheckoutResultView({
   }, [isStudent, order, session?.id]);
 
   const latestPayment = order ? getLatestPayment(order) : undefined;
+  const isOrderForbidden = orderQuery.isDenied && orderQuery.denial?.status === 403;
   const isOrderNotFound =
-    orderQuery.isError &&
-    orderQuery.error instanceof ApiStatusError &&
-    (orderQuery.error.status === 404 || orderQuery.error.code === "ORDER_NOT_FOUND");
+    (orderQuery.isDenied && orderQuery.denial?.status === 404) ||
+    (!isOrderForbidden &&
+      orderQuery.isError &&
+      orderQuery.error instanceof ApiStatusError &&
+      (orderQuery.error.status === 404 || orderQuery.error.code === "ORDER_NOT_FOUND"));
 
   const verifiedFailedTxnRef =
     hasVnpParams && verifyQuery.data?.paymentState === "FAILED"
@@ -186,6 +197,7 @@ export function CheckoutResultView({
     Boolean(order) &&
     !timedOut &&
     !isOrderNotFound &&
+    !isOrderForbidden &&
     (order!.state === "PAID" || (order!.state === "PENDING_PAYMENT" && !isFailedAttempt));
 
   const {
@@ -195,9 +207,48 @@ export function CheckoutResultView({
     refetch: refetchOrder,
   } = orderQuery;
 
+  const isOrderFetchingRef = useRef(isOrderFetching);
+  const shouldPollRef = useRef(shouldPoll);
+  const refetchOrderRef = useRef(refetchOrder);
+  const pendingSignalCatchUpRef = useRef(false);
+  const syncGateRef = useRef<SyncGate | null>(null);
+
+  useEffect(() => {
+    isOrderFetchingRef.current = isOrderFetching;
+    shouldPollRef.current = shouldPoll;
+    refetchOrderRef.current = refetchOrder;
+  }, [isOrderFetching, refetchOrder, shouldPoll]);
+
+  useEffect(() => {
+    const gate = createSyncGate(
+      async () => {
+        if (!shouldPollRef.current) return;
+        await refetchOrderRef.current();
+      },
+      { isStopped: () => !shouldPollRef.current },
+    );
+    syncGateRef.current = gate;
+    return () => {
+      gate.dispose();
+      syncGateRef.current = null;
+    };
+  }, [verifiedOrderCode]);
+
+  const handleOrderSignal = useCallback(() => {
+    if (!shouldPollRef.current) return;
+    if (isOrderFetchingRef.current) {
+      pendingSignalCatchUpRef.current = true;
+      return;
+    }
+    syncGateRef.current?.request("signal");
+  }, []);
+
+  useRealtimeSync("order.status", verifiedOrderCode || null, handleOrderSignal, shouldPoll);
+
   useEffect(() => {
     if (!shouldPoll) {
       pollStartedAtRef.current = null;
+      pendingSignalCatchUpRef.current = false;
       return;
     }
 
@@ -208,8 +259,25 @@ export function CheckoutResultView({
       return;
     }
 
-    const remaining = Math.min(POLL_INTERVAL_MS, Math.max(0, POLL_TIMEOUT_MS - (Date.now() - startedAt)));
+    if (pendingSignalCatchUpRef.current) {
+      pendingSignalCatchUpRef.current = false;
+      syncGateRef.current?.request("signal");
+      return;
+    }
+
+    const elapsed = Date.now() - startedAt;
+    if (elapsed >= POLL_TIMEOUT_MS) {
+      setTimedOut(true);
+      return;
+    }
+
+    const remaining = Math.min(POLL_INTERVAL_MS, Math.max(0, POLL_TIMEOUT_MS - elapsed));
     const timer = window.setTimeout(() => {
+      if (pendingSignalCatchUpRef.current) {
+        pendingSignalCatchUpRef.current = false;
+        syncGateRef.current?.request("signal");
+        return;
+      }
       if (Date.now() - startedAt >= POLL_TIMEOUT_MS) {
         setTimedOut(true);
       } else {
@@ -518,6 +586,28 @@ export function CheckoutResultView({
 
     if (orderQuery.isLoading && !order) {
       return renderLoadingCard();
+    }
+
+    if (isOrderForbidden) {
+      return (
+        <StatusPage
+          embedded
+          icon={Lock}
+          eyebrow={t("inlineDenied.eyebrow")}
+          title={t("inlineDenied.title")}
+          description={t("inlineDenied.description")}
+          actions={
+            <>
+              <Button asChild size="lg">
+                <Link href="/account/orders">{t("viewOrders")}</Link>
+              </Button>
+              <Button asChild variant="secondary" size="lg">
+                <Link href="/home">{t("viewMyExams")}</Link>
+              </Button>
+            </>
+          }
+        />
+      );
     }
 
     if (isOrderNotFound) {

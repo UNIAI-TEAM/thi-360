@@ -1,8 +1,11 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import type { components } from "@thi360/api-client";
+import { effectiveInterval, useRealtimeHealth, useRealtimeSync } from "@thi360/web-kit/realtime";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type AiBlockState, type AiOutput, displayedAiOutput, recordAiOutputView } from "@/features/ai";
 import { ApiStatusError, createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
+import { useGatedQuery, useRealtimeFallbackRefetch } from "@/lib/realtime/gated-query";
+import { attemptExplanationsSource } from "@/lib/realtime/sources";
 
 export type AttemptExplanationsResponse = components["schemas"]["AttemptExplanationsResponse"];
 export type ItemExplanationResponse = components["schemas"]["ItemExplanationResponse"];
@@ -209,7 +212,17 @@ export function useExplanations(
     viewedOutputIdsRef.current.clear();
   }, [attemptId]);
 
-  const query = useQuery({
+  const source = useMemo(
+    () => (attemptId ? attemptExplanationsSource(attemptId, locale) : null),
+    [attemptId, locale],
+  );
+  const health = useRealtimeHealth();
+  const healthRef = useRef(health);
+  useEffect(() => {
+    healthRef.current = health;
+  }, [health]);
+
+  const query = useGatedQuery(source, {
     queryKey,
     queryFn: () => loadExplanations(attemptId),
     enabled,
@@ -217,17 +230,33 @@ export function useExplanations(
     refetchInterval: (q) => {
       const items = q.state.data?.items;
       if (!items) return false;
-      return items.some((entry) => entry.state.kind === "Generating") ? pollIntervalMs : false;
+      const base = items.some((entry) => entry.state.kind === "Generating") ? pollIntervalMs : false;
+      return effectiveInterval(base, healthRef.current);
     },
   });
 
+  const hasGenerating = Boolean(
+    !query.isDenied && query.data?.items.some((entry) => entry.state.kind === "Generating"),
+  );
+  const refetchRef = useRef(query.refetch);
+  useEffect(() => {
+    refetchRef.current = query.refetch;
+  }, [query.refetch]);
+  const syncExplanations = useCallback(() => {
+    void refetchRef.current();
+  }, []);
+
+  useRealtimeSync("attempt", attemptId || null, syncExplanations, enabled && hasGenerating);
+  useRealtimeFallbackRefetch(enabled && hasGenerating, syncExplanations);
+
   const serverStateByItemId = useMemo(() => {
     const map = new Map<string, AiBlockState>();
+    if (query.isDenied) return map;
     for (const entry of query.data?.items ?? []) {
       map.set(entry.itemId, mapApiAiBlockState(entry.state));
     }
     return map;
-  }, [query.data]);
+  }, [query.data, query.isDenied]);
 
   const requestItem = useCallback(
     (itemId: string) => {
@@ -299,6 +328,7 @@ export function useExplanations(
 
   const getState = useCallback(
     (itemId: string): AiBlockState | undefined => {
+      if (query.isDenied) return undefined;
       const serverState = serverStateByItemId.get(itemId);
       if (!inFlightItemIds.has(itemId)) {
         return serverState;
@@ -306,7 +336,7 @@ export function useExplanations(
       const previous = serverState ? displayedAiOutput(serverState) : null;
       return previous ? { kind: "Generating", previous } : { kind: "Generating" };
     },
-    [serverStateByItemId, inFlightItemIds],
+    [query.isDenied, serverStateByItemId, inFlightItemIds],
   );
 
   const isOpen = useCallback((itemId: string) => openItemIds.has(itemId), [openItemIds]);

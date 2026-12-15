@@ -159,3 +159,118 @@ it("resource 403 keeps session", async () => {
     vi.restoreAllMocks();
   }
 });
+
+it("AC-9 (không có cookieStore): xoay XSRF giữa GET cùng người A không hiện hết phiên, giữ vết từ chối cũ; đổi A -> B nạp lại theo B", async () => {
+  const prevCookieStore = (window as unknown as { cookieStore?: unknown }).cookieStore;
+  Object.defineProperty(window, "cookieStore", { configurable: true, value: undefined });
+  document.cookie = "thi360_xsrf=xsrf-v1; path=/";
+  const id = crypto.randomUUID();
+  const USER_B = { ...STUDENT_SESSION, id: "user-b-id", username: "student.b", fullName: "Học viên B" };
+  let activeSession = STUDENT_SESSION;
+  let ticketMode: "ok" | "rotate-same-user" | "denied" | "rotate-to-b" = "ok";
+
+  const loadOptionalSpy = vi.spyOn(session, "loadOptionalSession").mockImplementation(async () => activeSession);
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const pathname = new URL(url, window.location.origin).pathname;
+    if (pathname.endsWith("/intake-state")) {
+      return new Response(JSON.stringify({ intakeAllowed: false }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (pathname.endsWith(`/tickets/${id}/messages`)) {
+      if (ticketMode === "denied") {
+        return new Response(
+          JSON.stringify({ code: "SUPPORT_TICKET_FORBIDDEN", message: "Forbidden", traceId: "t1", fieldErrors: [] }),
+          { status: 403, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              messageId: activeSession.id === USER_B.id ? "m-b" : "m-a",
+              author: "STAFF",
+              receivedAt: "2026-12-10T02:05:00Z",
+              text: activeSession.id === USER_B.id ? "Tin của học viên B" : "Tin của học viên A",
+              files: [],
+            },
+          ],
+          nextCursor: null,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (pathname.endsWith(`/tickets/${id}`)) {
+      if (ticketMode === "rotate-same-user") {
+        document.cookie = "thi360_xsrf=xsrf-v2; path=/";
+        ticketMode = "ok";
+      } else if (ticketMode === "rotate-to-b") {
+        activeSession = USER_B;
+        document.cookie = "thi360_xsrf=xsrf-v3; path=/";
+        ticketMode = "ok";
+      } else if (ticketMode === "denied") {
+        return new Response(
+          JSON.stringify({ code: "SUPPORT_TICKET_FORBIDDEN", message: "Forbidden", traceId: "t2", fieldErrors: [] }),
+          { status: 403, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          ticketId: id,
+          code: activeSession.id === USER_B.id ? "HT-USER-B" : "HT-USER-A",
+          shortTitle: activeSession.id === USER_B.id ? "Phiếu của B" : "Phiếu của A",
+          category: "OTHER",
+          state: "IN_PROGRESS",
+          source: null,
+          relatedTicketId: null,
+          receivedAt: "2026-12-10T02:00:00Z",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+  });
+
+  try {
+    renderWithProviders(<SupportWorkspace screen={{ view: "detail", id }} />);
+    expect(await screen.findByText("Tin của học viên A")).toBeVisible();
+    const sessionCallsBeforeRotate = loadOptionalSpy.mock.calls.length;
+
+    // Rotate XSRF mid-GET for the SAME user A -> must NOT show "expired", re-verifies /me -> keeps showing A
+    ticketMode = "rotate-same-user";
+    fireEvent.click(screen.getByRole("button", { name: "Tải lại" }));
+
+    await waitFor(() => {
+      expect(loadOptionalSpy.mock.calls.length).toBeGreaterThan(sessionCallsBeforeRotate);
+      expect(screen.getByText("Tin của học viên A")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Tải lại" })).toBeVisible();
+    });
+    expect(screen.queryByText("Không thể tiếp tục với phiên hiện tại.", { exact: false })).toBeNull();
+
+    // Deny the ticket (403), then rotate XSRF cookie for the SAME user A -> denial MUST stay intact (not cleared by XSRF rotation)
+    ticketMode = "denied";
+    fireEvent.click(screen.getByRole("button", { name: "Tải lại" }));
+    await waitFor(() => expect(screen.queryByText("Tin của học viên A")).toBeNull());
+    expect(screen.getByRole("button", { name: "Thử lại" })).toBeVisible();
+
+    const sessionCallsBeforeDeniedRotate = loadOptionalSpy.mock.calls.length;
+    document.cookie = "thi360_xsrf=xsrf-v2b; path=/";
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => {
+      expect(loadOptionalSpy.mock.calls.length).toBeGreaterThan(sessionCallsBeforeDeniedRotate);
+    });
+    expect(screen.queryByText("Tin của học viên A")).toBeNull();
+    expect(await screen.findByRole("button", { name: "Thử lại" })).toBeVisible();
+
+    // Switch session A -> B with XSRF rotation -> clears A's denial and loads B
+    ticketMode = "rotate-to-b";
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText("Tin của học viên B")).toBeVisible();
+    expect(screen.queryByText("Tin của học viên A")).toBeNull();
+  } finally {
+    Object.defineProperty(window, "cookieStore", { configurable: true, value: prevCookieStore });
+    vi.restoreAllMocks();
+  }
+});

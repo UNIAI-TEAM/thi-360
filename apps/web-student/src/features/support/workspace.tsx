@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { DetailHeader, PageHeader } from "@thi360/ui";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { StudentWorkspaceMain } from "@/components/student-workspace";
@@ -14,6 +14,9 @@ import { loadOptionalSession } from "@/features/session/api";
 import { useOptionalSession } from "@/features/session/use-optional-session";
 import { loadMyExams } from "@/features/my-exams/api";
 import { useListReturnHref } from "@/lib/list-return";
+import { DenialStoreProvider, useDenialStore } from "@/lib/realtime/gated-query";
+import { subscribeStudentSessionEvents } from "@/lib/realtime/session-sync";
+import { type DenialStore } from "@thi360/web-kit/realtime";
 import { returnPath } from "./context";
 import { SupportList } from "./list";
 import { SupportForm } from "./support-form";
@@ -37,8 +40,11 @@ function Closed() {
 }
 export function SupportWorkspace({ screen }: { screen: Screen }) {
   const t = useTranslations("supportFlow");
+  const denialStore = useDenialStore();
   const [access, setAccess] = useState<Access>({ kind: "loading" });
   const [epoch, bump] = useState(0);
+  const lastOwnerIdRef = useRef<string | null>(null);
+  const recheckRef = useRef<() => void>(() => {});
   useEffect(() => {
     let revision = 0;
     function hide() { revision++; flushSync(() => setAccess({ kind: "loading" })); }
@@ -52,10 +58,22 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
         if (before !== marker) session = await loadOptionalSession();
         if (marker !== sessionMarker()) throw new Error();
         if (n !== revision) return;
-        if (!session || session.access !== "EXAM" || session.realm !== "APP") setAccess({ kind: "guest" });
-        else setAccess({ kind: "user", value: { session, marker } });
+        if (!session || session.access !== "EXAM" || session.realm !== "APP") {
+          lastOwnerIdRef.current = null;
+          setAccess({ kind: "guest" });
+        } else {
+          if (lastOwnerIdRef.current !== null && lastOwnerIdRef.current !== session.id) {
+            denialStore.reset();
+          }
+          lastOwnerIdRef.current = session.id;
+          setAccess({ kind: "user", value: { session, marker } });
+        }
       } catch { if (n === revision) setAccess({ kind: "error" }); }
     }
+    recheckRef.current = () => {
+      hide();
+      void check();
+    };
     function visible() { if (document.hidden) hide(); else void check(); }
     function restored(e: PageTransitionEvent) { if (e.persisted) { hide(); void check(); } }
     void check();
@@ -65,16 +83,30 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
     }
     const cookies = "cookieStore" in window ? window.cookieStore : null;
     cookies?.addEventListener("change", changed);
+    const unsubSession = subscribeStudentSessionEvents((event) => {
+      if (event.type === "session-logged-out") {
+        lastOwnerIdRef.current = null;
+        denialStore.reset();
+        setAccess({ kind: "guest" });
+      } else {
+        hide();
+        void check();
+      }
+    });
     document.addEventListener("visibilitychange", visible); window.addEventListener("pagehide", hide); window.addEventListener("pageshow", restored);
-    return () => { revision++; cookies?.removeEventListener("change", changed); document.removeEventListener("visibilitychange", visible); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", restored); };
-  }, [epoch]);
-  // Lúc nội dung hỗ trợ kiểm tra lại phiên, header giữ phiên chung để không nháy; phiên bị thu hồi thì bỏ tài khoản ngay.
+    return () => { revision++; unsubSession(); cookies?.removeEventListener("change", changed); document.removeEventListener("visibilitychange", visible); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", restored); };
+  }, [denialStore, epoch]);
+  const onMarkerRotated = useCallback(() => {
+    recheckRef.current();
+  }, []);
   const shared = useOptionalSession();
   const account: HeaderAccount = access.kind === "user" ? { kind: "user", session: access.value.session }
     : access.kind === "loading" && shared.data ? { kind: "user", session: shared.data }
     : { kind: access.kind === "loading" ? "loading" : "guest" };
   return <div className="student-workspace min-h-screen bg-page text-text"><StudentHeader skipTo="#student-work" account={account}/>
     <StudentWorkspaceMain>{access.kind === "user" ? <Owned key={JSON.stringify([access.value.session.id, access.value.marker])} identity={access.value} screen={screen}
+      denialStore={denialStore}
+      onMarkerRotated={onMarkerRotated}
       revoke={() => flushSync(() => setAccess(current => current.kind === "user" &&
         current.value.session.id === access.value.session.id && current.value.marker === access.value.marker ?
         { kind: "expired" } : current))}/> :
@@ -83,22 +115,48 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
     </StudentWorkspaceMain></div>;
 }
 
-function Owned({ identity, screen, revoke }: { identity: Verified; screen: Screen; revoke: () => void }) {
+function Owned({
+  identity,
+  screen,
+  denialStore,
+  onMarkerRotated,
+  revoke,
+}: {
+  identity: Verified;
+  screen: Screen;
+  denialStore: DenialStore;
+  onMarkerRotated: () => void;
+  revoke: () => void;
+}) {
   const [client] = useState(() => new QueryClient({
     queryCache: new QueryCache({ onError(error) { if (isSessionDenial(error)) revoke(); } }),
     defaultOptions: { queries: { gcTime: 0, retry: false, networkMode: "always" } },
   }));
   useEffect(() => () => { client.clear(); }, [client]);
-  return <QueryClientProvider client={client}><Views identity={identity} screen={screen} revoke={revoke}/></QueryClientProvider>;
+  return (
+    <QueryClientProvider client={client}>
+      <DenialStoreProvider store={denialStore}>
+        <Views identity={identity} screen={screen} onMarkerRotated={onMarkerRotated} revoke={revoke}/>
+      </DenialStoreProvider>
+    </QueryClientProvider>
+  );
 }
-function Views({ identity: { session, marker }, screen, revoke }: {
-  identity: Verified; screen: Screen; revoke: () => void;
+function Views({
+  identity: { session, marker },
+  screen,
+  onMarkerRotated,
+  revoke,
+}: {
+  identity: Verified;
+  screen: Screen;
+  onMarkerRotated: () => void;
+  revoke: () => void;
 }) {
   const t = useTranslations("supportFlow"); const router = useRouter(); const params = useSearchParams();
   const owner = session.id;
   const cache = useQueryClient();
   const admissionKey = useMemo(() => ["support", owner, "admission"], [owner]);
-  const reader = useMemo(() => supportApi(marker, revoke), [marker, revoke]);
+  const reader = useMemo(() => supportApi(marker, revoke, undefined, onMarkerRotated), [marker, onMarkerRotated, revoke]);
   const readAdmission = useCallback(async (): Promise<Admission> => {
     try { return (await reader.getMySupportIntakeState()).intakeAllowed ? "allowed" : "closed"; }
     catch (err) {
@@ -114,7 +172,7 @@ function Views({ identity: { session, marker }, screen, revoke }: {
       cache.setQueryData(admissionKey, decision);
       throw new IntakeDenied(decision);
     }
-  }), [admissionKey, cache, marker, readAdmission, revoke]);
+  }, onMarkerRotated), [admissionKey, cache, marker, onMarkerRotated, readAdmission, revoke]);
   // Đọc lại quyền (vd. khi cửa sổ lấy lại focus sau hộp chọn tệp) không gỡ form: ghi vẫn kiểm quyền mới ngay trước khi gửi.
   const open = !!marker && admission.data === "allowed";
   const gateNotice = !marker ? <><p role="status">{t("sessionChanged")}</p><Contact/></> : admission.data === "unavailable" || admission.isError

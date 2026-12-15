@@ -1,9 +1,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiStatusError } from "@/lib/api/client";
+import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
@@ -673,5 +677,153 @@ describe("Commentary flow · AC-9 & P-12", () => {
     expect(screen.getByText("Nhận xét sơ bộ dựa trên 1 lượt làm: còn 10 câu bỏ trống.")).toBeInTheDocument();
     expect(screen.queryByTestId("commentary-preliminary-notes")).not.toBeInTheDocument();
     expect(screen.getByText("Cần thêm 45 câu và 2 lượt làm.")).toBeInTheDocument();
+  });
+
+  it("AC-1 (#14): kênh khỏe giãn nhịp 2s sang 60s và tải ngay khi có tín hiệu practice.commentary; kênh không khỏe giữ 2s", async () => {
+    vi.useFakeTimers();
+    try {
+      navMocks.setSearch("kind=HSA&range=D90");
+      const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+      let ready = false;
+      const loadCommentary = vi.fn(async (): Promise<CommentaryResponse> => ({
+        fingerprint: "fp-sse-14",
+        locale: "vi",
+        state: ready
+          ? {
+              kind: "Ready",
+              output: {
+                id: "out-sse-14",
+                createdAt: "2026-12-15T03:00:00Z",
+                underReview: false,
+                content: {
+                  summary: "Nhận xét mới cập nhật qua SSE.",
+                  priorities: [],
+                  strengths: [],
+                },
+              },
+            }
+          : { kind: "Generating" },
+      }));
+
+      const view = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <PracticeAnalysisView
+            loadCurrentSession={async () => STUDENT_SESSION}
+            loadAnalysis={async () => makeAnalysis()}
+            loadCommentary={loadCommentary}
+            recordView={async () => undefined}
+          />
+        </RealtimeProvider>,
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(loadCommentary).toHaveBeenCalledTimes(1);
+
+      // Healthy channel stretches 2s -> 60s
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(loadCommentary).toHaveBeenCalledTimes(1);
+
+      // Signal reloads immediately
+      ready = true;
+      await act(async () => {
+        hub.emit("practice.commentary", STUDENT_SESSION.id);
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(loadCommentary).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("Nhận xét mới cập nhật qua SSE.")).toBeInTheDocument();
+      view.unmount();
+
+      // Unhealthy channel polls every 2s
+      const unhealthyHub = createFakeRealtimeHub({ kind: "unhealthy", reason: "eof" });
+      const loadUnhealthy = vi.fn(async (): Promise<CommentaryResponse> => ({
+        fingerprint: "fp-fallback-14",
+        locale: "vi",
+        state: { kind: "Generating" },
+      }));
+      const v2 = renderWithProviders(
+        <RealtimeProvider hub={unhealthyHub}>
+          <PracticeAnalysisView
+            loadCurrentSession={async () => STUDENT_SESSION}
+            loadAnalysis={async () => makeAnalysis()}
+            loadCommentary={loadUnhealthy}
+            recordView={async () => undefined}
+          />
+        </RealtimeProvider>,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(loadUnhealthy).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      expect(loadUnhealthy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      v2.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("AC-8 (#14 QC-2): 200 -> 403 ẩn nhận xét cũ -> 503 giữ ẩn -> 200 mới hiện lại", async () => {
+    navMocks.setSearch("kind=HSA&range=D90");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let mode: "ok" | "403" | "503" | "ok2" = "ok";
+    const loadCommentary = vi.fn(async (): Promise<CommentaryResponse> => {
+      if (mode === "403") throw new ApiStatusError(403, "Forbidden", { code: "ANALYSIS_FORBIDDEN" });
+      if (mode === "503") throw new ApiStatusError(503, "Unavailable");
+      return {
+        fingerprint: "fp-qc2-14",
+        locale: "vi",
+        state: {
+          kind: "Ready",
+          output: {
+            id: mode === "ok" ? "out-old" : "out-new",
+            createdAt: "2026-12-15T03:00:00Z",
+            underReview: false,
+            content: {
+              summary: mode === "ok" ? "Nhận xét cũ cần ẩn khi 403." : "Nhận xét mới sau hồi phục.",
+              priorities: [],
+              strengths: [],
+            },
+          },
+        },
+      };
+    });
+
+    renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => makeAnalysis()}
+        loadCommentary={loadCommentary}
+        recordView={async () => undefined}
+      />,
+      { client },
+    );
+
+    expect(await screen.findByText("Nhận xét cũ cần ẩn khi 403.")).toBeInTheDocument();
+
+    mode = "403";
+    await act(async () => {
+      await client.refetchQueries();
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("Nhận xét cũ cần ẩn khi 403.")).toBeNull();
+    });
+
+    mode = "503";
+    await act(async () => {
+      await client.refetchQueries();
+    });
+    expect(screen.queryByText("Nhận xét cũ cần ẩn khi 403.")).toBeNull();
+
+    mode = "ok2";
+    await act(async () => {
+      await client.refetchQueries();
+    });
+    expect(await screen.findByText("Nhận xét mới sau hồi phục.")).toBeInTheDocument();
   });
 });

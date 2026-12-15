@@ -1,5 +1,6 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ApiStatusError } from "@/lib/api/client";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { AttemptSubmittedView } from "./attempt-submitted-view";
@@ -376,5 +377,33 @@ describe("AttemptSubmittedView", () => {
     expect(await screen.findByText("Chờ chấm")).toBeInTheDocument();
     expect(screen.queryByText("Tổng điểm")).toBeNull();
     expect(screen.getByText("Bài làm của bạn đã được ghi nhận.")).toBeInTheDocument();
+  });
+
+  it("AC-8 (#8): 200 -> 403 tài nguyên trên AttemptSubmittedView ẩn điểm cũ", async () => {
+    const loadResult = vi
+      .fn()
+      .mockResolvedValueOnce({ attemptId: "att-1", state: "SCORED", displayScore: 9.25, scaleMax: 10 })
+      .mockRejectedValueOnce(new ApiStatusError(403, "Forbidden", { code: "ATTEMPT_FORBIDDEN" }));
+
+    const { client } = renderWithProviders(
+      <AttemptSubmittedView
+        attemptId="att-1"
+        attemptState={makeScoredSingleSubjectState()}
+        endReason="SUBMITTED"
+        userId="user-1"
+        loadResult={loadResult}
+      />,
+    );
+
+    expect(await screen.findByText("Tổng điểm")).toBeInTheDocument();
+    expect(screen.getByText("/10")).toBeInTheDocument();
+
+    await act(async () => {
+      await client.refetchQueries();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("Tổng điểm")).toBeNull();
+    });
   });
 });

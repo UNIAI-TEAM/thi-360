@@ -1,10 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addToCart, updateCartQuantity } from "@/features/cart/cart-lock";
 import { readCart } from "@/features/cart/cart-store";
 import type { OrderDetail } from "@/features/orders/api";
 import { ApiStatusError } from "@/lib/api/client";
+import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
 import { recordCheckoutSession } from "./checkout-session";
@@ -972,5 +974,150 @@ describe("CheckoutResultView", () => {
     expect(readCart(STUDENT_SESSION.id).lines).toEqual([
       { code: "EXAM-A", quantity: 1, generation: "gen-a" },
     ]);
+  });
+
+  it("AC-2 (#21): kênh khỏe vẫn giữ nhịp 2s/60s; tín hiệu order.status đến khi GET cuối đang chạy kích thêm đúng một lượt đọc bù; không tín hiệu thì không đọc thêm ở 60s", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+      navState.search = "order=DHSSE21&state=checking";
+
+      let resolveInFlight!: (order: OrderDetail) => void;
+      let callCount = 0;
+      const loadOrderDetail = vi.fn<() => Promise<OrderDetail>>(() => {
+        callCount += 1;
+        // Call 29 is the last in-flight GET right before 60s
+        if (callCount === 29) {
+          return new Promise<OrderDetail>((resolve) => {
+            resolveInFlight = resolve;
+          });
+        }
+        if (callCount === 30) {
+          return Promise.resolve(makeOrder({ code: "DHSSE21", state: "FULFILLED" }));
+        }
+        return Promise.resolve(makeOrder({ code: "DHSSE21", state: "PENDING_PAYMENT", fulfilledAt: undefined }));
+      });
+
+      const view = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <CheckoutResultView loadCurrentSession={async () => STUDENT_SESSION} loadOrderDetail={loadOrderDetail} />
+        </RealtimeProvider>,
+      );
+
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+      }
+      expect(loadOrderDetail).toHaveBeenCalledTimes(1);
+
+      // Healthy channel MUST keep 2s cadence (not stretch to 60s!)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(loadOrderDetail).toHaveBeenCalledTimes(2);
+
+      // Advance to the 29th poll right before 60s, leaving call #29 in flight
+      let ticks = 0;
+      while (callCount < 29 && ticks < 35) {
+        ticks += 1;
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(2000);
+        });
+      }
+      expect(callCount).toBe(29);
+
+      // Signal arrives while call #29 is still in flight; time crosses 60s
+      await act(async () => {
+        hub.emit("order.status", "DHSSE21");
+        await vi.advanceTimersByTimeAsync(4500);
+      });
+
+      // Call #29 resolves with PENDING_PAYMENT -> triggers EXACTLY ONE catch-up GET (#30) which applies FULFILLED!
+      await act(async () => {
+        resolveInFlight(makeOrder({ code: "DHSSE21", state: "PENDING_PAYMENT", fulfilledAt: undefined }));
+        await Promise.resolve();
+      });
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+      }
+
+      expect(loadOrderDetail).toHaveBeenCalledTimes(30);
+      expect(screen.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeInTheDocument();
+      view.unmount();
+
+      // Without signal: hitting 60s stops cleanly with NO extra catch-up GET
+      navState.search = "order=DHNOSIG&state=checking";
+      const loadNoSignal = vi.fn(async () =>
+        makeOrder({ code: "DHNOSIG", state: "PENDING_PAYMENT", fulfilledAt: undefined }),
+      );
+      const noSigView = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <CheckoutResultView loadCurrentSession={async () => STUDENT_SESSION} loadOrderDetail={loadNoSignal} />
+        </RealtimeProvider>,
+      );
+
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+      }
+      for (let i = 0; i < 30; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(2000);
+        });
+      }
+      expect(screen.getByRole("heading", { level: 1, name: "Đang kiểm tra thanh toán" })).toBeInTheDocument();
+      const countAt60s = loadNoSignal.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(loadNoSignal).toHaveBeenCalledTimes(countAt60s);
+      noSigView.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("AC-8 (#21): 200 -> 403 tài nguyên ẩn đơn cũ và hiện khối từ chối tại chỗ không có nút đăng nhập bằng tài khoản khác", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      navState.search = "order=DHFORB403&state=checking";
+      const loadOrderDetail = vi
+        .fn()
+        .mockResolvedValueOnce(
+          makeOrder({
+            code: "DHFORB403",
+            productName: "Đề cần ẩn khi 403",
+            state: "PENDING_PAYMENT",
+            fulfilledAt: undefined,
+          }),
+        )
+        .mockRejectedValueOnce(new ApiStatusError(403, "Forbidden", { code: "ORDER_FORBIDDEN" }));
+
+      const view = renderWithProviders(
+        <CheckoutResultView loadCurrentSession={async () => STUDENT_SESSION} loadOrderDetail={loadOrderDetail} />,
+      );
+
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+      }
+      expect(screen.getByRole("heading", { level: 1, name: "Đang chờ xác nhận thanh toán" })).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(screen.queryByText("Đề cần ẩn khi 403")).toBeNull();
+      expect(screen.queryByRole("link", { name: "Đăng nhập bằng tài khoản khác" })).toBeNull();
+      expect(screen.getByRole("heading", { level: 1, name: "Bạn không có quyền xem đơn hàng này" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Xem đơn của tôi" })).toHaveAttribute("href", "/account/orders");
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

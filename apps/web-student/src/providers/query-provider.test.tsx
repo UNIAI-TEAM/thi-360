@@ -4,7 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as SessionApi from "@/features/session/api";
-import { ApiStatusError } from "@/lib/api/client";
+import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
+import { useGatedQuery } from "@/lib/realtime/gated-query";
+import { attemptResultSource } from "@/lib/realtime/sources";
+import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import en_messages from "@/messages/en.json";
 import vi_messages from "@/messages/vi.json";
 import { FORBIDDEN_PATH, QueryProvider } from "./query-provider";
@@ -107,13 +110,93 @@ describe("web-student QueryProvider", () => {
     expect(mocks.clearSessionBestEffort).not.toHaveBeenCalled();
   });
 
-  it("401 khi /auth/refresh lỗi mạng hoặc 5xx thì gọi logout tối đa trước khi về /login", async () => {
-    mocks.refreshSession.mockRejectedValue(new ApiStatusError(500));
+  it("401 khi /auth/refresh lỗi tạm (503 hoặc mất mạng) thì không dọn phiên, không điều hướng, hồi phục khi refresh được", async () => {
+    mocks.refreshSession
+      .mockRejectedValueOnce(new ApiStatusError(503))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(undefined);
     queryFn.mockRejectedValue(new ApiStatusError(401));
-    renderProbe();
+    const hub = createFakeRealtimeHub();
 
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
-    expect(mocks.clearSessionBestEffort).toHaveBeenCalledTimes(1);
+    const { rerender } = render(
+      <NextIntlClientProvider locale="vi" messages={vi_messages} timeZone="Asia/Ho_Chi_Minh">
+        <QueryProvider navigate={mocks.navigate} hub={hub}>
+          <Probe keys={["transient-503"]} />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => expect(mocks.refreshSession).toHaveBeenCalledTimes(1));
+    expect(mocks.clearSessionBestEffort).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(hub.logouts).toBe(0);
+
+    rerender(
+      <NextIntlClientProvider locale="vi" messages={vi_messages} timeZone="Asia/Ho_Chi_Minh">
+        <QueryProvider navigate={mocks.navigate} hub={hub}>
+          <Probe keys={["transient-net"]} />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+    await waitFor(() => expect(mocks.refreshSession).toHaveBeenCalledTimes(2));
+    expect(mocks.clearSessionBestEffort).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+
+    rerender(
+      <NextIntlClientProvider locale="vi" messages={vi_messages} timeZone="Asia/Ho_Chi_Minh">
+        <QueryProvider navigate={mocks.navigate} hub={hub}>
+          <Probe keys={["recover"]} />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(window.location.href));
+    expect(mocks.refreshSession).toHaveBeenCalledTimes(3);
+    expect(mocks.clearSessionBestEffort).not.toHaveBeenCalled();
+  });
+
+  it("403 tài nguyên trên query thuộc màn dùng kênh xử lý tại chỗ, không sang /forbidden và không refresh; ATTEMPT_ACCESS_FORBIDDEN/ORIGIN_INVALID vẫn đi đường chung", async () => {
+    const gatedFn = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new ApiStatusError(403, "Forbidden", { code: "RESOURCE_DENIED" }));
+
+    function GatedProbe({ attemptId }: { attemptId: string }) {
+      const q = useGatedQuery(attemptResultSource(attemptId), {
+        queryKey: ["gated-probe", attemptId],
+        queryFn: gatedFn,
+        retry: false,
+      });
+      return <p data-testid="gated-state">{q.isDenied ? "inline-denied" : q.status}</p>;
+    }
+
+    const hub = createFakeRealtimeHub();
+    const { rerender } = render(
+      <NextIntlClientProvider locale="vi" messages={vi_messages} timeZone="Asia/Ho_Chi_Minh">
+        <QueryProvider navigate={mocks.navigate} hub={hub}>
+          <GatedProbe attemptId="att-inline-403" />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("gated-state")).toHaveTextContent("inline-denied"));
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.refreshSession).not.toHaveBeenCalled();
+
+    gatedFn.mockRejectedValueOnce(
+      new ApiStatusError(403, "Attempt access forbidden", { code: "ATTEMPT_ACCESS_FORBIDDEN" }),
+    );
+    rerender(
+      <NextIntlClientProvider locale="vi" messages={vi_messages} timeZone="Asia/Ho_Chi_Minh">
+        <QueryProvider navigate={mocks.navigate} hub={hub}>
+          <GatedProbe attemptId="att-loss-403" />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(FORBIDDEN_PATH));
+    expect(mocks.toastError).toHaveBeenCalledWith(vi_messages.errors.forbiddenToast);
+    expect(hub.logouts).toBeGreaterThanOrEqual(1);
+    studentPrincipalGuard.reset();
   });
 
   it("cập nhật pathname khi chuyển từ /login sang /home và khử trùng lặp 403", async () => {

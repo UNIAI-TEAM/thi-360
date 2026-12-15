@@ -1,6 +1,11 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createDenialStore, RealtimeProvider } from "@thi360/web-kit/realtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiStatusError } from "@/lib/api/client";
+import { DenialStoreProvider } from "@/lib/realtime/gated-query";
+import { attemptStateSource } from "@/lib/realtime/sources";
+import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import enMessages from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
 import { renderWithProviders } from "@/test/render";
@@ -651,5 +656,202 @@ describe("PreparingScreen", () => {
     expect(nextAlert).toHaveTextContent(viMessages.attempt.abortReasons.GENERATION_TIMEOUT);
     expect(nextAlert).toHaveTextContent(viMessages.attempt.waiting.failedRefundNote);
     expect(nextAlert.textContent).not.toMatch(/Đề chưa đủ câu|vị trí 26|Tư duy Toán học/);
+  });
+
+  it("AC-1 (#1): kênh khỏe giãn nhịp 1s sang 60s và tải ngay khi có tín hiệu attempt khớp; kênh không khỏe về 1s", async () => {
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    const onReady = vi.fn();
+    let ready = false;
+    const pollState = vi.fn(async (id: string): Promise<AttemptStateResponse> => ({
+      attemptId: id,
+      state: ready ? "IN_PROGRESS" : "STARTING",
+      serverNow: "2026-12-15T10:00:00Z",
+    }));
+
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <PreparingScreen attemptId="att-sse-1" examName="Đề chuẩn bị SSE" pollState={pollState} onReady={onReady} />
+      </RealtimeProvider>,
+    );
+
+    // 10s with healthy channel: stretched to 60s -> 0 timer polls yet
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(pollState).toHaveBeenCalledTimes(0);
+
+    // Matching attempt signal fires immediately
+    ready = true;
+    await act(async () => {
+      hub.emit("attempt", "att-sse-1");
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(pollState).toHaveBeenCalledTimes(1);
+    expect(onReady).toHaveBeenCalledWith("att-sse-1");
+    view.unmount();
+
+    // Unhealthy channel uses 1s cadence
+    const unhealthyHub = createFakeRealtimeHub({ kind: "unhealthy", reason: "eof" });
+    const pollUnhealthy = vi.fn(async (id: string): Promise<AttemptStateResponse> => ({
+      attemptId: id,
+      state: "STARTING",
+      serverNow: "2026-12-15T10:00:00Z",
+    }));
+    const v2 = renderWithProviders(
+      <RealtimeProvider hub={unhealthyHub}>
+        <PreparingScreen attemptId="att-sse-2" examName="Đề dự phòng" pollState={pollUnhealthy} onReady={vi.fn()} />
+      </RealtimeProvider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(pollUnhealthy).toHaveBeenCalledTimes(3);
+    v2.unmount();
+  });
+
+  it("AC-8 (#1): 200 -> 403 -> 503 -> 200 cũ không gọi onReady -> 200 mới hồi phục; 403 ATTEMPT_ACCESS_FORBIDDEN gọi onForbidden; 401 + refresh 503 hồi phục, 401 thật dừng poll", async () => {
+    const onReady = vi.fn();
+    const onForbidden = vi.fn();
+    const store = createDenialStore();
+    let resolveStale!: (value: AttemptStateResponse) => void;
+    let call = 0;
+    const pollState = vi.fn((id: string): Promise<AttemptStateResponse> => {
+      call += 1;
+      if (call === 1) {
+        return new Promise((resolve) => {
+          resolveStale = resolve;
+        });
+      }
+      if (call === 2) {
+        return Promise.reject(new ApiStatusError(503, "Unavailable"));
+      }
+      return Promise.resolve({ attemptId: id, state: "IN_PROGRESS", serverNow: "2026-12-15T10:00:05Z" });
+    });
+
+    const hub = createFakeRealtimeHub({ kind: "unhealthy", reason: "eof" });
+    const view = renderWithProviders(
+      <DenialStoreProvider store={store}>
+        <RealtimeProvider hub={hub}>
+          <PreparingScreen
+            attemptId="att-qc2-prep"
+            examName="Đề QC-2"
+            pollState={pollState}
+            onReady={onReady}
+            onForbidden={onForbidden}
+          />
+        </RealtimeProvider>
+      </DenialStoreProvider>,
+    );
+
+    // Start call #1 (stale IN_PROGRESS in flight), then a newer 403 arrives for the same gate
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(call).toBe(1);
+
+    act(() => {
+      const src = attemptStateSource("att-qc2-prep");
+      const gen403 = store.begin(src);
+      store.recordError(src, gen403, new ApiStatusError(403, "Forbidden", { code: "ATTEMPT_NOT_OWNER" }));
+    });
+    expect(onForbidden).not.toHaveBeenCalled();
+
+    // Stale 200 resolves AFTER 403 -> MUST NOT call onReady!
+    await act(async () => {
+      resolveStale({ attemptId: "att-qc2-prep", state: "IN_PROGRESS", serverNow: "2026-12-15T10:00:01Z" });
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(onReady).not.toHaveBeenCalled();
+
+    // Next poll hits 503 -> stays denied
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(call).toBe(2);
+    expect(onReady).not.toHaveBeenCalled();
+
+    // Subsequent new 200 -> recovers and calls onReady
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(call).toBe(3);
+    expect(onReady).toHaveBeenCalledWith("att-qc2-prep");
+    view.unmount();
+
+    // 403 ATTEMPT_ACCESS_FORBIDDEN -> calls onForbidden
+    const onForbiddenStrict = vi.fn();
+    const vForb = renderWithProviders(
+      <PreparingScreen
+        attemptId="att-forb-strict"
+        examName="Đề mất quyền"
+        pollState={async () => {
+          throw new ApiStatusError(403, "Forbidden", { code: "ATTEMPT_ACCESS_FORBIDDEN" });
+        }}
+        onReady={vi.fn()}
+        onForbidden={onForbiddenStrict}
+      />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(onForbiddenStrict).toHaveBeenCalledTimes(1);
+    vForb.unmount();
+
+    // 401 + refresh 503 does NOT redirect and recovers on next 200
+    const nav503 = vi.fn();
+    const ready503 = vi.fn();
+    const poll503 = vi
+      .fn<(id: string) => Promise<AttemptStateResponse>>()
+      .mockRejectedValueOnce(new ApiStatusError(401, "Unauthorized"))
+      .mockResolvedValueOnce({ attemptId: "att-401-503", state: "IN_PROGRESS", serverNow: "2026-12-15T10:00:05Z" });
+    const v503 = renderWithProviders(
+      <PreparingScreen
+        attemptId="att-401-503"
+        examName="Đề 401 refresh 503"
+        pollState={poll503}
+        refreshSessionFn={vi.fn(async () => {
+          throw new ApiStatusError(503, "Unavailable");
+        })}
+        navigateFn={nav503}
+        onReady={ready503}
+      />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(nav503).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(ready503).toHaveBeenCalledWith("att-401-503");
+    v503.unmount();
+
+    // Real 401 (refresh returns 401) -> redirects to login and stops polling
+    const nav401 = vi.fn();
+    const poll401 = vi.fn(async () => {
+      throw new ApiStatusError(401, "Unauthorized");
+    });
+    const v401 = renderWithProviders(
+      <PreparingScreen
+        attemptId="att-401-stop"
+        examName="Đề 401"
+        pollState={poll401}
+        refreshSessionFn={vi.fn(async () => {
+          throw new ApiStatusError(401, "Expired");
+        })}
+        navigateFn={nav401}
+        onReady={vi.fn()}
+      />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(nav401).toHaveBeenCalledTimes(1);
+    expect(poll401).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(poll401).toHaveBeenCalledTimes(1);
+    v401.unmount();
   });
 });

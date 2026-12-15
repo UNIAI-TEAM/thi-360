@@ -1,0 +1,297 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook } from "@testing-library/react";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { createElement, type ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
+import {
+  ESSAY_AI_POLL_INTERVAL_MS,
+  ESSAY_AI_POLL_TIMEOUT_MS,
+  GRADING_POLL_INTERVAL_MS,
+  GRADING_POLL_TIMEOUT_MS,
+  PENDING_REVIEW_POLL_INTERVAL_MS,
+  type AttemptResultResponse,
+} from "./api";
+import { useAttemptResultQuery } from "./use-attempt-result-query";
+
+function makeResult(overrides: Partial<AttemptResultResponse> = {}): AttemptResultResponse {
+  return {
+    attemptId: "att-debt-1",
+    examId: "exam-1",
+    examVersionNo: 1,
+    examName: "Đề nợ bù",
+    examKindCode: "SPT",
+    scope: "FULL",
+    attemptNo: 1,
+    state: "GRADING",
+    regrading: false,
+    rawMaxScore: 50,
+    scaleMax: 50,
+    reviewAvailable: true,
+    essayAiPending: false,
+    ...overrides,
+  };
+}
+
+function setVisibility(state: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    value: state,
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+function makeWrapper(hub: ReturnType<typeof createFakeRealtimeHub>) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return createElement(
+      QueryClientProvider,
+      { client },
+      createElement(RealtimeProvider, { hub, children }),
+    );
+  };
+}
+
+describe("useAttemptResultQuery realtime, deadline debt & #35 (AC-1, AC-2)", () => {
+  afterEach(() => {
+    setVisibility("visible");
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("AC-1 (#8): kênh khỏe giãn GRADING sang 60s và tải ngay khi có tín hiệu attempt khớp; kênh không khỏe về 3s", async () => {
+    vi.useFakeTimers();
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    const loadResult = vi
+      .fn<(id: string) => Promise<AttemptResultResponse>>()
+      .mockResolvedValue(makeResult({ state: "GRADING" }));
+
+    const { unmount } = renderHook(
+      () =>
+        useAttemptResultQuery({
+          attemptId: "att-rt-1",
+          userId: "u-1",
+          enabled: true,
+          loadResult,
+        }),
+      { wrapper: makeWrapper(hub) },
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(1);
+
+    // After 10s (would have polled 3 times at 3s), healthy channel stretches to 60s -> still 1 call
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(1);
+
+    // Signal for another attempt does NOT trigger reload
+    await act(async () => {
+      hub.emit("attempt", "other-attempt");
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(1);
+
+    // Matching signal triggers immediate reload
+    await act(async () => {
+      hub.emit("attempt", "att-rt-1");
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(2);
+
+    // Safety net at 60s fires
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(3);
+
+    // Drop to unhealthy -> immediate fallback fetch (AC-19) then 3s cadence
+    await act(async () => {
+      hub.setHealth({ kind: "unhealthy", reason: "eof" });
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    const callsOnFallback = loadResult.mock.calls.length;
+    expect(callsOnFallback).toBeGreaterThanOrEqual(4);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GRADING_POLL_INTERVAL_MS);
+    });
+    expect(loadResult.mock.calls.length).toBeGreaterThanOrEqual(callsOnFallback + 1);
+    unmount();
+  });
+
+  it("AC-2 (#8 nợ bù): kênh chỉ còn ping qua 120s -> đọc một lượt sau 120s rồi mới báo hết hạn", async () => {
+    vi.useFakeTimers();
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    const loadResult = vi
+      .fn<(id: string) => Promise<AttemptResultResponse>>()
+      .mockResolvedValue(makeResult({ state: "GRADING" }));
+
+    const { result, unmount } = renderHook(
+      () =>
+        useAttemptResultQuery({
+          attemptId: "att-debt-timeout",
+          userId: "u-1",
+          enabled: true,
+          loadResult,
+        }),
+      { wrapper: makeWrapper(hub) },
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(1);
+    expect(result.current.gradingTimedOut).toBe(false);
+
+    // Advance to 119s: safety net ran at 60s (total 2 calls), not timed out yet
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GRADING_POLL_TIMEOUT_MS - 1_000);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(2);
+    expect(result.current.gradingTimedOut).toBe(false);
+
+    // Cross 120s: deadline debt MUST perform one catch-up GET before reporting timeout
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+    expect(loadResult.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(result.current.gradingTimedOut).toBe(true);
+    unmount();
+  });
+
+  it("AC-2 (#8 nợ bù ẩn/hiện): nền ở 119s, kết quả sẵn sàng ở 120s, hiện sau 120s khi ready chậm -> đọc 1 lượt và áp kết quả không báo hết hạn", async () => {
+    vi.useFakeTimers();
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    let serverScored = false;
+    const loadResult = vi.fn<(id: string) => Promise<AttemptResultResponse>>(async () =>
+      serverScored
+        ? makeResult({ state: "SCORED", displayScore: 46, rawScore: 46 })
+        : makeResult({ state: "GRADING" }),
+    );
+
+    const { result, unmount } = renderHook(
+      () =>
+        useAttemptResultQuery({
+          attemptId: "att-debt-bg",
+          userId: "u-1",
+          enabled: true,
+          loadResult,
+        }),
+      { wrapper: makeWrapper(hub) },
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(1);
+
+    // Advance to 119s, then hide tab (and channel goes connecting / ready slow)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(119_000);
+    });
+    const callsBeforeHide = loadResult.mock.calls.length;
+    await act(async () => {
+      setVisibility("hidden");
+      hub.setHealth({ kind: "connecting" });
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    // Server finishes at 120s while tab is hidden (no background GETs!)
+    serverScored = true;
+    expect(loadResult).toHaveBeenCalledTimes(callsBeforeHide);
+
+    // Return to visible at 125s while channel ready has NOT arrived yet
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000);
+      setVisibility("visible");
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(loadResult).toHaveBeenCalledTimes(callsBeforeHide + 1);
+    expect(result.current.resultQuery.data?.state).toBe("SCORED");
+    expect(result.current.gradingTimedOut).toBe(false);
+    unmount();
+  });
+
+  it("AC-2 (#35): nháp AI còn chờ khi kênh khỏe qua 120s không báo hết hạn GRADING, giữ 60s và rơi về dự phòng không cấp lại 120s", async () => {
+    vi.useFakeTimers();
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    const loadResult = vi
+      .fn<(id: string) => Promise<AttemptResultResponse>>()
+      .mockResolvedValue(makeResult({ state: "PENDING_REVIEW", essayAiPending: true }));
+
+    const { result, unmount } = renderHook(
+      () =>
+        useAttemptResultQuery({
+          attemptId: "att-ai-35",
+          userId: "u-1",
+          enabled: true,
+          loadResult,
+        }),
+      { wrapper: makeWrapper(hub) },
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(1);
+
+    // Pass 120s while channel is healthy: GRADING timeout must remain false
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ESSAY_AI_POLL_TIMEOUT_MS + 1_000);
+    });
+    expect(result.current.gradingTimedOut).toBe(false);
+
+    // Drop to unhealthy after 120s: must NOT re-grant 5s fast polling; stays on 60s slow cadence
+    await act(async () => {
+      hub.setHealth({ kind: "unhealthy", reason: "eof" });
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    const callsAfterFallback = loadResult.mock.calls.length;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ESSAY_AI_POLL_INTERVAL_MS * 3);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(callsAfterFallback);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PENDING_REVIEW_POLL_INTERVAL_MS);
+    });
+    expect(loadResult.mock.calls.length).toBeGreaterThan(callsAfterFallback);
+    unmount();
+  });
+
+  it("AC-2: màn chỉ theo GRADING (watchEssayAiPending: false) không áp nhánh #35", async () => {
+    vi.useFakeTimers();
+    const hub = createFakeRealtimeHub({ kind: "unhealthy", reason: "closed" });
+    const loadResult = vi
+      .fn<(id: string) => Promise<AttemptResultResponse>>()
+      .mockResolvedValue(makeResult({ state: "PENDING_REVIEW", essayAiPending: true }));
+
+    const { unmount } = renderHook(
+      () =>
+        useAttemptResultQuery({
+          attemptId: "att-grading-only",
+          userId: "u-1",
+          enabled: true,
+          loadResult,
+          watchEssayAiPending: false,
+        }),
+      { wrapper: makeWrapper(hub) },
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PENDING_REVIEW_POLL_INTERVAL_MS * 2);
+    });
+    expect(loadResult).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+});

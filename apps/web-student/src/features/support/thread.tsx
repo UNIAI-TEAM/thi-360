@@ -1,11 +1,12 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Button,
   DetailHeader,
   ListCardTag,
   LiveStatus,
+  StatusPage,
   cn,
   focusRing,
   formatDateTime,
@@ -14,11 +15,19 @@ import {
   type StatusTone,
   type SupportChatMessage,
 } from "@thi360/ui";
-import { RefreshCw } from "lucide-react";
+import { useRealtimeInterval, useRealtimeSync } from "@thi360/web-kit/realtime";
+import { Lock, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { loadOfficialResultRevision } from "@/features/attempt-result/api";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useDenialStore,
+  useGatedInfiniteQuery,
+  useGatedQuery,
+  useRealtimeFallbackRefetch,
+} from "@/lib/realtime/gated-query";
+import { supportMessagesSource, supportTicketSource } from "@/lib/realtime/sources";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { isSessionDenial, supportError, type SupportApi } from "./submission";
 
@@ -129,31 +138,65 @@ export function SupportThread({
 }) {
   const t = useTranslations("supportFlow");
   const title = useTranslations("support");
-  const detail = useQuery({
+  const denialStore = useDenialStore();
+  const prevOwnerRef = useRef(owner);
+  if (prevOwnerRef.current !== owner) {
+    prevOwnerRef.current = owner;
+    denialStore.reset();
+  }
+
+  const ticketSource = useMemo(() => supportTicketSource(id), [id]);
+  const messagesSource = useMemo(() => supportMessagesSource(id), [id]);
+  const pollInterval = useRealtimeInterval(LIVE_POLL_MS);
+
+  const detail = useGatedQuery(ticketSource, {
     queryKey: ["support", owner, "ticket", id],
     queryFn: () => api.getMySupportTicket(id),
     retry: false,
-    refetchInterval: LIVE_POLL_MS,
+    refetchInterval: pollInterval,
     refetchIntervalInBackground: false,
   });
   const revisionId = detail.data?.source?.kind === "RESULT" ? detail.data.source.id : undefined;
   const revision = useQuery({
     queryKey: ["support", owner, "revision", revisionId],
-    enabled: !!revisionId,
+    enabled: !!revisionId && !detail.isDenied,
     queryFn: () => loadOfficialResultRevision(revisionId!),
     retry: false,
     gcTime: 0,
   });
-  const messages = useInfiniteQuery({
+  const messages = useGatedInfiniteQuery(messagesSource, {
     queryKey: ["support", owner, "messages", id],
-    enabled: !!detail.data && !detail.isError,
+    enabled: !!detail.data && !detail.isDenied,
     queryFn: ({ pageParam }) => api.listMySupportMessages(id, { cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     retry: false,
-    refetchInterval: LIVE_POLL_MS,
+    refetchInterval: pollInterval,
     refetchIntervalInBackground: false,
   });
+
+  const refetchRef = useRef({
+    detailRefetch: detail.refetch,
+    messagesRefetch: messages.refetch,
+    hasTicket: Boolean(detail.data) && !detail.isDenied,
+  });
+  useEffect(() => {
+    refetchRef.current = {
+      detailRefetch: detail.refetch,
+      messagesRefetch: messages.refetch,
+      hasTicket: Boolean(detail.data) && !detail.isDenied,
+    };
+  });
+
+  const syncThread = useCallback(() => {
+    void refetchRef.current.detailRefetch();
+    if (refetchRef.current.hasTicket) {
+      void refetchRef.current.messagesRefetch();
+    }
+  }, []);
+
+  useRealtimeSync("support.thread", id, syncThread, true);
+  useRealtimeFallbackRefetch(true, syncThread);
   const rows = useMemo(
     () => messages.data?.pages.flatMap((p) => p.items).slice().reverse(),
     [messages.data],
@@ -205,14 +248,40 @@ export function SupportThread({
     [rows, t],
   );
 
-  if (detail.isError) return <QueryNotice error={detail.error} retry={detail.refetch} />;
-  const ticket = detail.data;
-  if (!ticket) return <p role="status">{t("loading")}</p>;
-
   function refresh() {
     void detail.refetch();
     void messages.refetch();
   }
+
+  if (detail.isDenied) {
+    return (
+      <div className="grid min-w-0 gap-5">
+        <Link className={linkStyle} href={from}>
+          {t("inlineDenied.backList")}
+        </Link>
+        <StatusPage
+          embedded
+          icon={Lock}
+          eyebrow={t("inlineDenied.eyebrow")}
+          title={t("inlineDenied.ticketTitle")}
+          description={t("inlineDenied.ticketDescription")}
+          actions={
+            <>
+              <Button asChild size="lg">
+                <Link href={from}>{t("inlineDenied.backList")}</Link>
+              </Button>
+              <Button type="button" variant="secondary" size="lg" onClick={refresh}>
+                {t("retry")}
+              </Button>
+            </>
+          }
+        />
+      </div>
+    );
+  }
+  if (detail.isError && !detail.data) return <QueryNotice error={detail.error} retry={detail.refetch} />;
+  const ticket = detail.data;
+  if (!ticket) return <p role="status">{t("loading")}</p>;
 
   const displayCode = ticket.code?.trim() || ticket.ticketId.slice(0, 8);
   const formattedCode = ticket.code?.trim() ? displayCode : `#${displayCode}`;
@@ -222,9 +291,10 @@ export function SupportThread({
       (revisionId && revision.data?.id === revisionId && revision.data.attemptId) ||
       ticket.relatedTicketId,
   );
-  const composerSlot = !messages.isError
-    ? supplement(ticket.state === "RESOLVED", refresh)
-    : undefined;
+  const composerSlot =
+    !messages.isDenied && (!messages.isError || Boolean(rows))
+      ? supplement(ticket.state === "RESOLVED", refresh)
+      : undefined;
 
   return (
     <div className="grid min-w-0 gap-5">
@@ -299,7 +369,22 @@ export function SupportThread({
           </button>
         </div>
 
-        {messages.isError ? (
+        {messages.isDenied ? (
+          <div className="p-4 sm:p-5">
+            <StatusPage
+              embedded
+              icon={Lock}
+              eyebrow={t("inlineDenied.eyebrow")}
+              title={t("inlineDenied.messagesTitle")}
+              description={t("inlineDenied.messagesDescription")}
+              actions={
+                <Button type="button" variant="secondary" size="sm" onClick={() => void messages.refetch()}>
+                  {t("retry")}
+                </Button>
+              }
+            />
+          </div>
+        ) : messages.isError && !rows ? (
           <div className="p-4 sm:p-5">
             <QueryNotice error={messages.error} retry={messages.refetch} />
           </div>

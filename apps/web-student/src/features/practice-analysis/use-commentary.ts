@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { effectiveInterval, useRealtimeHealth, useRealtimeSync } from "@thi360/web-kit/realtime";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type AiBlockState,
@@ -9,6 +10,8 @@ import {
   recordAiOutputView,
 } from "@/features/ai";
 import { ApiStatusError } from "@/lib/api/client";
+import { useGatedQuery, useRealtimeFallbackRefetch } from "@/lib/realtime/gated-query";
+import { practiceCommentarySource } from "@/lib/realtime/sources";
 import {
   type CommentaryLoader,
   type CommentaryOutput,
@@ -103,18 +106,47 @@ export function useCommentary(
     recordViewRef.current = recordView;
   }, [recordView]);
 
-  const query = useQuery({
+  const source = useMemo(
+    () => (scopeKey ? practiceCommentarySource(scopeKey) : null),
+    [scopeKey],
+  );
+  const health = useRealtimeHealth();
+  const healthRef = useRef(health);
+  useEffect(() => {
+    healthRef.current = health;
+  }, [health]);
+
+  const query = useGatedQuery(source, {
     queryKey,
     queryFn: () => loadRef.current(activeScope!),
     enabled: Boolean(activeScope),
     retry: false,
     refetchInterval: (q) => {
-      return q.state.data?.state?.kind === "Generating" ? pollIntervalMs : false;
+      const base = q.state.data?.state?.kind === "Generating" ? pollIntervalMs : false;
+      return effectiveInterval(base, healthRef.current);
     },
   });
 
+  const isGenerating = Boolean(!query.isDenied && query.data?.state?.kind === "Generating");
+  const refetchRef = useRef(query.refetch);
+  useEffect(() => {
+    refetchRef.current = query.refetch;
+  }, [query.refetch]);
+  const syncCommentary = useCallback(() => {
+    void refetchRef.current();
+  }, []);
+
+  useRealtimeSync("practice.commentary", null, syncCommentary, Boolean(activeScope) && isGenerating);
+  useRealtimeFallbackRefetch(Boolean(activeScope) && isGenerating, syncCommentary);
+
   const serverState = useMemo<AiBlockState<CommentaryOutput>>(() => {
     if (!activeScope) return { kind: "Hidden" };
+    if (query.isDenied) {
+      if (query.denial?.status === 403) {
+        return { kind: "NoBenefit" };
+      }
+      return { kind: "Failed", failure: "PROVIDER_UNAVAILABLE" };
+    }
     if (query.data) {
       return mapCommentaryBlockState(query.data.state);
     }
@@ -125,7 +157,7 @@ export function useCommentary(
       return { kind: "Failed", failure: "PROVIDER_UNAVAILABLE" };
     }
     return { kind: "Hidden" };
-  }, [activeScope, query.data, query.isError, query.error]);
+  }, [activeScope, query.data, query.denial, query.isDenied, query.isError, query.error]);
 
   const sendPost = useCallback(
     (targetScope: CommentaryScopeParams, targetScopeKey: string, targetQueryKey: readonly unknown[]) => {
@@ -213,12 +245,15 @@ export function useCommentary(
   }, []);
 
   const effectiveState = useMemo<AiBlockState<CommentaryOutput>>(() => {
+    if (query.isDenied) {
+      return serverState;
+    }
     if (scopeKey && inFlightScopeKeys.includes(scopeKey)) {
       const previous = displayedAiOutput(serverState);
       return previous ? { kind: "Generating", previous } : { kind: "Generating" };
     }
     return serverState;
-  }, [inFlightScopeKeys, scopeKey, serverState]);
+  }, [inFlightScopeKeys, query.isDenied, scopeKey, serverState]);
 
   return {
     state: effectiveState,

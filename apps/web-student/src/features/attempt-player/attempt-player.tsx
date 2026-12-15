@@ -28,11 +28,24 @@ import {
   type StudentSession,
 } from "@/features/session/api";
 import { ListReturnLink } from "@/components/list-return-link";
-import { ApiStatusError } from "@/lib/api/client";
+import { ApiStatusError, getErrorStatus, studentPrincipalGuard } from "@/lib/api/client";
 import { webUrl } from "@/lib/env";
+import {
+  useDenialState,
+  useDenialStore,
+  useRealtimeFallbackRefetch,
+} from "@/lib/realtime/gated-query";
+import { attemptStateSource } from "@/lib/realtime/sources";
 import { useAppNavigate } from "@/lib/use-app-navigate";
 import { useQuery } from "@tanstack/react-query";
-import { Button, cn, focusRing, randomUuid } from "@thi360/ui";
+import { Button, StatusPage, cn, focusRing, randomUuid } from "@thi360/ui";
+import {
+  effectiveInterval,
+  isSessionLoss,
+  useRealtimeHealth,
+  useRealtimeInterval,
+  useRealtimeSync,
+} from "@thi360/web-kit/realtime";
 import {
   AttemptAudioPlayer,
   type AudioClosedReason,
@@ -54,6 +67,7 @@ import {
   CloudOff,
   FileText,
   LoaderCircle,
+  Lock,
   RotateCw,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -813,6 +827,16 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
   const [loadPhase, setLoadPhase] = useState<"loading" | "ready" | "not_found" | "error">("loading");
   const [attemptState, setAttemptState] = useState<AttemptStateResponse | null>(null);
+  const [sessionLost, setSessionLost] = useState(false);
+  const sessionLostRef = useRef(false);
+  const denialStore = useDenialStore();
+  const attemptSource = useMemo(() => attemptStateSource(attemptId), [attemptId]);
+  const attemptDenial = useDenialState(attemptSource);
+  const realtimeHealth = useRealtimeHealth();
+  const realtimeHealthRef = useRef(realtimeHealth);
+  useEffect(() => {
+    realtimeHealthRef.current = realtimeHealth;
+  }, [realtimeHealth]);
   const [closedEndReason, setClosedEndReason] = useState<AttemptEndReason | null>(null);
   const [closedFinishedAt, setClosedFinishedAt] = useState<{ attemptId: string; finishedAt: string } | null>(null);
   const [afterStartChoices, setAfterStartChoices] = useState<AfterStartChoiceView[]>([]);
@@ -996,7 +1020,18 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
   const reloadServerState = useCallback(
     async (options?: { restorePosition?: boolean }) => {
-      const fresh = await resolvedDepsRef.current.loadAttemptStateFn(attemptId);
+      const generation = denialStore.begin(attemptSource);
+      let fresh: AttemptStateResponse;
+      try {
+        fresh = await resolvedDepsRef.current.loadAttemptStateFn(attemptId);
+      } catch (error) {
+        denialStore.recordError(attemptSource, generation, error);
+        throw error;
+      }
+      const accepted = denialStore.recordSuccess(attemptSource, generation);
+      if (!accepted || !denialStore.accepts(attemptSource, generation)) {
+        return fresh;
+      }
       saveQueueRef.current?.hydrateFromState(fresh);
       syncMapsFromQueue(saveQueueRef.current);
       applyFreshServerState(fresh);
@@ -1030,7 +1065,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       }
       return fresh;
     },
-    [attemptId, applyFreshServerState, syncMapsFromQueue],
+    [attemptId, attemptSource, applyFreshServerState, denialStore, syncMapsFromQueue],
   );
 
   const handleAttemptUnauthorized = useCallback(() => {
@@ -1049,8 +1084,15 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
             void saveQueueRef.current?.flushNow();
           }
         }
-      } catch {
+      } catch (refreshError) {
+        const status = getErrorStatus(refreshError);
+        if (status === null || status >= 500) {
+          return;
+        }
+        sessionLostRef.current = true;
+        setSessionLost(true);
         redirectingForAuthRef.current = true;
+        studentPrincipalGuard.reset();
         const currentHref =
           typeof window !== "undefined"
             ? window.location.href
@@ -1064,6 +1106,21 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     unauthorizedPromiseRef.current = run;
     return run;
   }, [attemptId]);
+
+  const handleBackgroundReloadError = useCallback(
+    (error: unknown) => {
+      if (!isSessionLoss(error)) return;
+      const status = getErrorStatus(error);
+      if (status === 401) {
+        void handleAttemptUnauthorized();
+        return;
+      }
+      sessionLostRef.current = true;
+      setSessionLost(true);
+      resolvedDepsRef.current.navigateFn("/forbidden");
+    },
+    [handleAttemptUnauthorized],
+  );
 
   const applyFreshServerStateRef = useRef(applyFreshServerState);
   const reloadServerStateRef = useRef(reloadServerState);
@@ -1207,6 +1264,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
     async function bootstrap() {
       loadPhaseRef.current = "loading";
+      const generation = denialStore.begin(attemptSource);
       try {
         const depsNow = resolvedDepsRef.current;
         const [initialState, drafts, meta] = await Promise.all([
@@ -1214,7 +1272,11 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
           depsNow.loadDraftsFn(userId, attemptId).catch(() => []),
           depsNow.loadAttemptMetaFn(userId, attemptId).catch(() => null),
         ]);
+        const accepted = denialStore.recordSuccess(attemptSource, generation);
         if (cancelled) return;
+        if (!accepted || !denialStore.accepts(attemptSource, generation)) {
+          return;
+        }
 
         applyFreshServerStateRef.current(initialState, meta?.lastPosition);
         loadPhaseRef.current = "ready";
@@ -1301,9 +1363,17 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
           await editSession.claim(false);
         }
       } catch (error) {
+        denialStore.recordError(attemptSource, generation, error);
         if (cancelled) return;
-        if (error instanceof ApiStatusError && error.status === 401) {
-          void handleAttemptUnauthorizedRef.current();
+        if (isSessionLoss(error)) {
+          const status = getErrorStatus(error);
+          if (status === 401) {
+            void handleAttemptUnauthorizedRef.current();
+          } else {
+            sessionLostRef.current = true;
+            setSessionLost(true);
+            resolvedDepsRef.current.navigateFn("/forbidden");
+          }
           return;
         }
         if (error instanceof ApiStatusError && (error.status === 404 || error.code === "ATTEMPT_NOT_FOUND")) {
@@ -1853,13 +1923,26 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     ? parts.some((p) => p.state === "GENERATING")
     : activePart?.state === "GENERATING";
 
+  const generatingPollMs = useRealtimeInterval(1500);
+  const canPollGenerating =
+    attemptState?.state === "IN_PROGRESS" && hasGeneratingPart && !sessionLost;
+
   useEffect(() => {
-    if (attemptState?.state !== "IN_PROGRESS" || !hasGeneratingPart) return;
+    if (!canPollGenerating || generatingPollMs === false) return;
     const interval = window.setInterval(() => {
-      void reloadServerStateRef.current().catch(() => undefined);
-    }, 1500);
+      if (sessionLostRef.current) return;
+      void reloadServerStateRef.current().catch(handleBackgroundReloadError);
+    }, generatingPollMs);
     return () => window.clearInterval(interval);
-  }, [attemptState?.state, hasGeneratingPart]);
+  }, [canPollGenerating, generatingPollMs, handleBackgroundReloadError]);
+
+  const triggerBackgroundReload = useCallback(() => {
+    if (sessionLostRef.current) return;
+    void reloadServerStateRef.current().catch(handleBackgroundReloadError);
+  }, [handleBackgroundReloadError]);
+
+  useRealtimeSync("attempt", attemptId, triggerBackgroundReload, canPollGenerating);
+  useRealtimeFallbackRefetch(canPollGenerating, triggerBackgroundReload);
 
   const activeDeadlineIso =
     attemptState?.timing === "SHARED" ? attemptState.deadlineAt : activePart?.deadlineAt;
@@ -1906,31 +1989,38 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     serverClockRef.current = serverClock;
   }, [serverClock]);
 
+  const [choiceDeadlineReached, setChoiceDeadlineReached] = useState(false);
+
   useEffect(() => {
-    if (!awaitingChoiceDeadlineIso || !hasServerClock) return;
+    if (!awaitingChoiceDeadlineIso || !hasServerClock || sessionLost) {
+      setChoiceDeadlineReached(false);
+      return;
+    }
     let pollTimeout: number | undefined;
     let cancelled = false;
 
     const scheduleReload = (delayMs: number) => {
-      if (cancelled || pollTimeout !== undefined) return;
+      if (cancelled || sessionLostRef.current || pollTimeout !== undefined) return;
       pollTimeout = window.setTimeout(() => {
         pollTimeout = undefined;
-        if (cancelled) return;
-        void reloadServerStateRef.current().catch(() => undefined);
+        if (cancelled || sessionLostRef.current) return;
+        void reloadServerStateRef.current().catch(handleBackgroundReloadError);
       }, delayMs);
     };
 
     const checkChoiceDeadline = () => {
       const clock = serverClockRef.current;
-      if (!clock) return;
+      if (!clock || sessionLostRef.current) return;
       const remaining = getRemainingMs(awaitingChoiceDeadlineIso, clock);
       if (remaining !== null && remaining <= 0) {
+        setChoiceDeadlineReached(true);
         if (expiredChoiceDeadlineRef.current !== awaitingChoiceDeadlineIso) {
           expiredChoiceDeadlineRef.current = awaitingChoiceDeadlineIso;
           setClosedEndReason((prev) => prev ?? "CHOICE_TIMEOUT");
           scheduleReload(500);
         } else {
-          scheduleReload(2000);
+          const repeatDelay = effectiveInterval(2000, realtimeHealthRef.current);
+          scheduleReload(repeatDelay);
         }
       }
     };
@@ -1945,7 +2035,13 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         window.clearTimeout(pollTimeout);
       }
     };
-  }, [awaitingChoiceDeadlineIso, hasServerClock]);
+  }, [awaitingChoiceDeadlineIso, handleBackgroundReloadError, hasServerClock, sessionLost]);
+
+  const canSyncChoiceDeadline = Boolean(
+    awaitingChoiceDeadlineIso && hasServerClock && choiceDeadlineReached && !sessionLost,
+  );
+  useRealtimeSync("attempt", attemptId, triggerBackgroundReload, canSyncChoiceDeadline);
+  useRealtimeFallbackRefetch(canSyncChoiceDeadline, triggerBackgroundReload);
 
   const maxAudioPlays = attemptState?.audioPolicy?.maxPlays ?? 2;
 
@@ -2617,6 +2713,25 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     );
   }
 
+  if (attemptDenial.isDenied && (loadPhase === "ready" || attemptDenial.denial?.status === 403)) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-page p-6">
+        <StatusPage
+          embedded
+          icon={Lock}
+          eyebrow={t("inlineDenied.eyebrow")}
+          title={t("inlineDenied.title")}
+          description={t("inlineDenied.description")}
+          actions={
+            <Button asChild variant="secondary" size="lg">
+              <ListReturnLink listPath="/home">{t("errors.loadBackToMyExams")}</ListReturnLink>
+            </Button>
+          }
+        />
+      </main>
+    );
+  }
+
   if (loadPhase === "not_found" || loadPhase === "error" || !attemptState) {
     const isNotFound = loadPhase === "not_found";
     return (
@@ -2727,6 +2842,12 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         retrying={abortRetrying}
         retryErrorMessage={abortRetryError}
         autoRetry={carriedRetryChain ? { chain: carriedRetryChain, restart: restartAttempt } : undefined}
+        onUnauthorized={handleAttemptUnauthorized}
+        onForbidden={() => {
+          sessionLostRef.current = true;
+          setSessionLost(true);
+          resolvedDepsRef.current.navigateFn("/forbidden");
+        }}
       />
     );
   }

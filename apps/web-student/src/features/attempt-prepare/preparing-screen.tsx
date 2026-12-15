@@ -1,10 +1,27 @@
 "use client";
 
-import { BrandLogo, Button, cn, focusRing } from "@thi360/ui";
-import { Clock, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
+import { BrandLogo, Button, StatusPage, cn, focusRing } from "@thi360/ui";
+import { createUnauthorizedRecovery, navigateOrReload } from "@thi360/web-kit/client";
+import {
+  effectiveInterval,
+  isSessionLoss,
+  useRealtimeHealth,
+  useRealtimeSync,
+} from "@thi360/web-kit/realtime";
+import { buildLoginUrl } from "@thi360/web-kit/redirect";
+import { Clock, LoaderCircle, Lock, RotateCw, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ListReturnLink } from "@/components/list-return-link";
+import { clearSessionBestEffort, refreshSession } from "@/features/session/api";
+import { getErrorStatus, studentPrincipalGuard } from "@/lib/api/client";
+import { webUrl } from "@/lib/env";
+import {
+  useDenialState,
+  useDenialStore,
+  useRealtimeFallbackRefetch,
+} from "@/lib/realtime/gated-query";
+import { attemptStateSource } from "@/lib/realtime/sources";
 import { studentContainer } from "@/lib/styles";
 import { type AttemptShortage, type AttemptStateLoader, type AttemptStateResponse, loadAttemptState } from "./api";
 import { type AbortReason, type AutoRetry, type AutoRetryDecision, nextAutoRetry } from "./auto-retry";
@@ -42,6 +59,10 @@ export interface PreparingScreenProps {
   retryErrorMessage?: string | null;
   /** Present only while a start chain is active; GENERATION_BUSY then restarts automatically (R-3). */
   autoRetry?: AutoRetry;
+  onUnauthorized?: () => Promise<void> | void;
+  onForbidden?: () => void;
+  refreshSessionFn?: () => Promise<void>;
+  navigateFn?: (url: string) => void;
 }
 
 export function PreparingScreen({
@@ -61,10 +82,24 @@ export function PreparingScreen({
   retrying = false,
   retryErrorMessage = null,
   autoRetry,
+  onUnauthorized,
+  onForbidden,
+  refreshSessionFn = refreshSession,
+  navigateFn = navigateOrReload,
 }: PreparingScreenProps) {
   const t = useTranslations("attempt.waiting");
+  const attemptT = useTranslations("attempt");
   const abortT = useTranslations("attempt.abortReasons");
   const shortageT = useTranslations("attempt.shortage");
+
+  const denialStore = useDenialStore();
+  const source = useMemo(() => attemptStateSource(attemptId), [attemptId]);
+  const denialState = useDenialState(source);
+  const health = useRealtimeHealth();
+  const healthRef = useRef(health);
+  useEffect(() => {
+    healthRef.current = health;
+  }, [health]);
 
   const pollKey = `${attemptId}:${initialState}`;
   const [pollOutcome, setPollOutcome] = useState<{
@@ -101,15 +136,42 @@ export function PreparingScreen({
   const pollStateRef = useRef(pollState);
   const onReadyRef = useRef(onReady);
   const autoRetryRef = useRef(autoRetry);
+  const onUnauthorizedRef = useRef(onUnauthorized);
+  const onForbiddenRef = useRef(onForbidden);
+  const refreshSessionRef = useRef(refreshSessionFn);
+  const navigateRef = useRef(navigateFn);
+  const triggerPollRef = useRef<() => void>(() => {});
+  const [pollingActive, setPollingActive] = useState(initialState !== "ABORTED");
 
   useEffect(() => {
     pollStateRef.current = pollState;
     onReadyRef.current = onReady;
     autoRetryRef.current = autoRetry;
-  }, [pollState, onReady, autoRetry]);
+    onUnauthorizedRef.current = onUnauthorized;
+    onForbiddenRef.current = onForbidden;
+    refreshSessionRef.current = refreshSessionFn;
+    navigateRef.current = navigateFn;
+  }, [autoRetry, navigateFn, onForbidden, onReady, onUnauthorized, pollState, refreshSessionFn]);
+
+  const [recovery] = useState(() =>
+    createUnauthorizedRecovery({
+      refreshSession: () => refreshSessionRef.current(),
+      clearSessionBestEffort,
+      getErrorStatus,
+      onReload: () => {
+        triggerPollRef.current();
+      },
+      onRedirectLogin: (currentHref) => {
+        setPollingActive(false);
+        studentPrincipalGuard.reset();
+        navigateRef.current(buildLoginUrl(webUrl(), currentHref));
+      },
+    }),
+  );
 
   useEffect(() => {
     let cancelled = false;
+    let sessionLost = false;
     const restartAbort = new AbortController();
     let restartTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -120,9 +182,9 @@ export function PreparingScreen({
     const scheduleRestart = (decision: Extract<AutoRetryDecision, { kind: "retry" }>, reason: AbortReason) => {
       restartTimer = setTimeout(() => {
         const current = autoRetryRef.current;
-        if (cancelled || !current) return;
+        if (cancelled || sessionLost || !current) return;
         void current.restart(decision.chain, restartAbort.signal).then((outcome) => {
-          if (!cancelled && outcome === "failed") showAborted(reason);
+          if (!cancelled && !sessionLost && outcome === "failed") showAborted(reason);
         });
       }, decision.delayMs);
     };
@@ -134,18 +196,21 @@ export function PreparingScreen({
     };
 
     if (initialState === "ABORTED") {
+      setPollingActive(false);
       if (initialAbortRetry?.kind === "retry") {
         scheduleRestart(initialAbortRetry, initialAbortReason);
       }
       return stop;
     }
 
+    setPollingActive(true);
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
     let inFlight = false;
+    let pendingSync = false;
     const startedAt = Date.now();
 
     const busyTimer = setTimeout(() => {
-      if (!cancelled) {
+      if (!cancelled && !sessionLost) {
         setPollOutcome((prev) =>
           prev?.key === pollKey && prev.status === "aborted"
             ? prev
@@ -154,42 +219,107 @@ export function PreparingScreen({
       }
     }, PREPARING_BUSY_THRESHOLD_MS);
 
-    const scheduleNext = (delayMs: number) => {
-      if (cancelled) return;
+    const resolveDelay = (baseMs: number): number => {
+      return effectiveInterval(baseMs, healthRef.current);
+    };
+
+    const scheduleNext = (baseMs: number) => {
+      if (cancelled || sessionLost) return;
+      if (pollTimer !== undefined) {
+        clearTimeout(pollTimer);
+      }
       pollTimer = setTimeout(() => {
+        pollTimer = undefined;
         void runPoll();
-      }, delayMs);
+      }, resolveDelay(baseMs));
     };
 
     const runPoll = async () => {
-      if (cancelled || inFlight) return;
+      if (cancelled || sessionLost) return;
+      if (inFlight) {
+        pendingSync = true;
+        return;
+      }
       inFlight = true;
+      pendingSync = false;
+      const generation = denialStore.begin(source);
+      let settledTerminal = false;
       try {
         const res = await pollStateRef.current(attemptId);
-        if (cancelled) return;
-
-        if (res.state === "ABORTED") {
-          clearTimeout(busyTimer);
-          const reason = res.abortReason ?? null;
-          const current = autoRetryRef.current;
-          const decision = current ? nextAutoRetry(current.chain, reason, Math.random) : null;
-          if (decision?.kind === "retry") {
-            scheduleRestart(decision, reason);
-          } else {
-            showAborted(reason, res.shortage ?? null);
+        const accepted = denialStore.recordSuccess(source, generation);
+        if (cancelled || sessionLost) return;
+        if (accepted && denialStore.accepts(source, generation)) {
+          if (res.state === "ABORTED") {
+            settledTerminal = true;
+            setPollingActive(false);
+            clearTimeout(busyTimer);
+            const reason = res.abortReason ?? null;
+            const current = autoRetryRef.current;
+            const decision = current ? nextAutoRetry(current.chain, reason, Math.random) : null;
+            if (decision?.kind === "retry") {
+              scheduleRestart(decision, reason);
+            } else {
+              showAborted(reason, res.shortage ?? null);
+            }
+            return;
           }
-          return;
-        }
 
-        if (res.state !== "STARTING") {
-          clearTimeout(busyTimer);
-          onReadyRef.current(attemptId);
-          return;
+          if (res.state !== "STARTING") {
+            settledTerminal = true;
+            setPollingActive(false);
+            clearTimeout(busyTimer);
+            onReadyRef.current(attemptId);
+            return;
+          }
         }
-      } catch {
-        if (cancelled) return;
+      } catch (error) {
+        denialStore.recordError(source, generation, error);
+        if (cancelled || sessionLost) return;
+        if (isSessionLoss(error)) {
+          const errStatus = getErrorStatus(error);
+          if (errStatus === 401) {
+            let redirected = false;
+            if (onUnauthorizedRef.current) {
+              await onUnauthorizedRef.current();
+            } else {
+              const prevNav = navigateRef.current;
+              navigateRef.current = (url: string) => {
+                redirected = true;
+                prevNav(url);
+              };
+              try {
+                await recovery.handleUnauthorized();
+              } finally {
+                navigateRef.current = prevNav;
+              }
+            }
+            if (redirected) {
+              sessionLost = true;
+              setPollingActive(false);
+              clearTimeout(busyTimer);
+              return;
+            }
+          } else {
+            sessionLost = true;
+            setPollingActive(false);
+            clearTimeout(busyTimer);
+            if (onForbiddenRef.current) {
+              onForbiddenRef.current();
+            } else {
+              navigateRef.current("/forbidden");
+            }
+            return;
+          }
+        }
       } finally {
         inFlight = false;
+      }
+
+      if (cancelled || sessionLost || settledTerminal) return;
+      if (pendingSync) {
+        pendingSync = false;
+        void runPoll();
+        return;
       }
 
       const elapsed = Date.now() - startedAt;
@@ -205,14 +335,31 @@ export function PreparingScreen({
       }
     };
 
+    triggerPollRef.current = () => {
+      if (cancelled || sessionLost) return;
+      if (pollTimer !== undefined) {
+        clearTimeout(pollTimer);
+        pollTimer = undefined;
+      }
+      void runPoll();
+    };
+
     scheduleNext(PREPARING_FAST_POLL_MS);
 
     return () => {
       stop();
-      if (pollTimer) clearTimeout(pollTimer);
+      triggerPollRef.current = () => {};
+      if (pollTimer !== undefined) clearTimeout(pollTimer);
       clearTimeout(busyTimer);
     };
-  }, [attemptId, initialState, initialAbortReason, initialAbortRetry, pollKey]);
+  }, [attemptId, denialStore, initialAbortReason, initialAbortRetry, initialState, pollKey, recovery, source]);
+
+  const handleSignal = useCallback(() => {
+    triggerPollRef.current();
+  }, []);
+
+  useRealtimeSync("attempt", attemptId, handleSignal, pollingActive);
+  useRealtimeFallbackRefetch(pollingActive, handleSignal);
 
   const subtitle = [examKindLabel, scopeLabel].filter(Boolean).join(" · ");
   const hasMetadata = Boolean(firstPartName) || typeof firstPartDurationMinutes === "number";
@@ -257,6 +404,27 @@ export function PreparingScreen({
       </span>
     );
   };
+
+  if (denialState.isDenied) {
+    return (
+      <div className="min-h-screen bg-page text-text">
+        <main className={cn(studentContainer, "flex flex-col items-center py-12")}>
+          <StatusPage
+            embedded
+            icon={Lock}
+            eyebrow={attemptT("inlineDenied.eyebrow")}
+            title={attemptT("inlineDenied.title")}
+            description={attemptT("inlineDenied.description")}
+            actions={
+              <Button asChild variant="secondary" size="lg">
+                <ListReturnLink listPath="/home">{t("backToMyExams")}</ListReturnLink>
+              </Button>
+            }
+          />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-page text-text">

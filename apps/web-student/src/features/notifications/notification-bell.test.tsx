@@ -1,8 +1,11 @@
 import { QueryClient } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { studentPrincipalGuard } from "@/lib/api/client";
+import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import {
@@ -2044,5 +2047,179 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
       name: /Tin mới đến khi read-all đang chạy/,
     });
     expect(hasUnreadDot(newRow)).toBe(true);
+  });
+
+  it("AC-1 & AC-3 (#17): tín hiệu learner.bell lúc mở chuông tải trang 0 và bỏ trang 1 cũ; lúc đóng chuông không tải danh sách đến khi mở", async () => {
+    const user = userEvent.setup();
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    let phase: "initial" | "updated" = "initial";
+    const page0Initial = SAMPLE_ITEMS[0]!;
+    const page1Old: AnnouncementNotificationView = {
+      id: "ann-page-1-old",
+      kind: "ANNOUNCEMENT",
+      title: "Tin trang 1 cũ cần bỏ",
+      body: "Nội dung trang 1.",
+      link: null,
+      createdAt: "2026-12-10T00:00:00Z",
+      readAt: "2026-12-10T01:00:00Z",
+    };
+    const page0Fresh: AnnouncementNotificationView = {
+      id: "ann-page-0-fresh",
+      kind: "ANNOUNCEMENT",
+      title: "Tin mới từ tín hiệu SSE",
+      body: "Nội dung tin mới.",
+      link: null,
+      createdAt: "2026-12-15T05:00:00Z",
+      readAt: null,
+    };
+
+    const loadUnreadCount = vi.fn(async () => ({ count: phase === "initial" ? 1 : 2 }));
+    const loadNotifications = vi.fn(async (page = 0) => {
+      if (phase === "initial" && page === 0) {
+        return makePage([page0Initial], 0, 2, 2);
+      }
+      if (phase === "initial" && page === 1) {
+        return makePage([page1Old], 1, 2, 2);
+      }
+      return makePage([page0Fresh, page0Initial], 0, 1, 2);
+    });
+
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <NotificationBell
+          userId="u-sse-bell"
+          loadUnreadCount={loadUnreadCount}
+          loadNotifications={loadNotifications}
+        />
+      </RealtimeProvider>,
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("1");
+    await user.click(screen.getByRole("button", { name: "Thông báo (1 chưa đọc)" }));
+    expect(await screen.findByRole("menuitem", { name: /Đã có kết quả phúc khảo/ })).toBeInTheDocument();
+
+    // Load page 1
+    await user.click(screen.getByRole("menuitem", { name: "Xem thêm" }));
+    expect(await screen.findByRole("menuitem", { name: /Tin trang 1 cũ cần bỏ/ })).toBeInTheDocument();
+
+    // Emit learner.bell while popover is open -> reloads page 0 only, drops stale page 1
+    phase = "updated";
+    act(() => {
+      hub.emit("learner.bell", "u-sse-bell");
+    });
+
+    expect(await screen.findByRole("menuitem", { name: /Tin mới từ tín hiệu SSE/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Tin trang 1 cũ cần bỏ/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("2");
+
+    // Close popover, then emit learner.bell again -> reloads count only, does NOT fetch list while closed
+    await user.keyboard("{Escape}");
+    const listCallsWhileClosed = loadNotifications.mock.calls.length;
+    const unreadCallsBeforeSignal = loadUnreadCount.mock.calls.length;
+
+    act(() => {
+      hub.emit("learner.bell", "u-sse-bell");
+    });
+
+    await waitFor(() => {
+      expect(loadUnreadCount.mock.calls.length).toBeGreaterThan(unreadCallsBeforeSignal);
+    });
+    expect(loadNotifications).toHaveBeenCalledTimes(listCallsWhileClosed);
+
+    // Reopening popover fetches fresh list because closed signal invalidated it
+    await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
+    await waitFor(() => {
+      expect(loadNotifications.mock.calls.length).toBeGreaterThan(listCallsWhileClosed);
+    });
+    view.unmount();
+  });
+
+  it("AC-3 (#17): nhịp 60s cả khi khỏe và dự phòng đều đồng bộ danh sách khi số chưa đọc không đổi; hết phiên dừng poll", async () => {
+    vi.useFakeTimers();
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    let listRevision = 1;
+    const loadUnreadCount = vi.fn(async () => ({ count: 2 }));
+    const loadNotifications = vi.fn(async () =>
+      makePage([
+        {
+          id: `ann-rev-${listRevision}`,
+          kind: "ANNOUNCEMENT",
+          title: listRevision === 1 ? "Tin ban đầu cùng số 2" : "Tin mới thay thế cùng số 2",
+          body: "Nội dung.",
+          link: null,
+          createdAt: "2026-12-15T06:00:00Z",
+          readAt: null,
+        },
+      ]),
+    );
+
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <NotificationBell
+          userId="u-sync-same-count"
+          loadUnreadCount={loadUnreadCount}
+          loadNotifications={loadNotifications}
+        />
+      </RealtimeProvider>,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("2");
+
+    // Open popover using pointerDown (Radix DropdownMenu trigger)
+    const trigger = screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" });
+    await act(async () => {
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(screen.getByRole("menuitem", { name: /Tin ban đầu cùng số 2/ })).toBeInTheDocument();
+
+    // Server replaces content while count stays 2 -> 60s safety net refreshes list anyway
+    listRevision = 2;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UNREAD_COUNT_POLL_INTERVAL_MS);
+    });
+    expect(screen.getByRole("menuitem", { name: /Tin mới thay thế cùng số 2/ })).toBeInTheDocument();
+
+    // Unhealthy fallback at 60s also keeps syncing list even when count stays 2
+    act(() => {
+      hub.setHealth({ kind: "unhealthy", reason: "eof" });
+    });
+    const listCallsBeforeFallback60s = loadNotifications.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UNREAD_COUNT_POLL_INTERVAL_MS);
+    });
+    expect(loadNotifications.mock.calls.length).toBeGreaterThan(listCallsBeforeFallback60s);
+
+    // Session loss (userId becomes undefined / bell unmounts on logout) stops further polling
+    const countBeforeUnmount = loadUnreadCount.mock.calls.length;
+    view.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UNREAD_COUNT_POLL_INTERVAL_MS * 2);
+    });
+    expect(loadUnreadCount).toHaveBeenCalledTimes(countBeforeUnmount);
+  });
+
+  it("AC-3 (#17): markAllNotificationsRead gửi expectedPrincipal từ nguồn chủ đã gắn và giữ supports=ANNOUNCEMENT", async () => {
+    studentPrincipalGuard.reset();
+    studentPrincipalGuard.bind("principal-bell-1");
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 204 }));
+
+    try {
+      await markAllNotificationsRead();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const request = fetchSpy.mock.calls[0]![0];
+      const url = typeof request === "string" ? request : request instanceof URL ? request.href : request.url;
+      expect(url).toContain("/api/v1/me/notifications/read-all");
+      expect(url).toContain("supports=ANNOUNCEMENT");
+      expect(url).toContain("expectedPrincipal=principal-bell-1");
+    } finally {
+      fetchSpy.mockRestore();
+      studentPrincipalGuard.reset();
+    }
   });
 });

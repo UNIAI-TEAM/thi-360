@@ -1,6 +1,15 @@
 import type { components } from "@thi360/api-client";
 import { clearAllAttemptDrafts } from "@/features/attempt-draft";
-import { createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
+import {
+  bindPrincipalIfUnbound,
+  createBrowserApiClient,
+  createUnboundApiClient,
+  getErrorStatus,
+  readPrincipalFromResponse,
+  studentPrincipalGuard,
+  toApiStatusError,
+} from "@/lib/api/client";
+import { notifyStudentSessionLoggedOut } from "@/lib/realtime/session-sync";
 
 export type StudentSession = components["schemas"]["MeResponse"];
 export type LoginRequest = components["schemas"]["LoginRequest"];
@@ -16,17 +25,17 @@ export async function loadSession(): Promise<StudentSession> {
   if (!response.ok || !data) {
     throw toApiStatusError(response.status, error);
   }
+  bindPrincipalIfUnbound(response);
   return data;
 }
 
-/**
- * Phiên tùy chọn cho trang công khai (`/`, `/exams/<code>`): khách nhận `null`, không phải lỗi. `query-provider.tsx`
- * đưa mọi 401 từ truy vấn về `/login`, nên 401 của khách phải được hấp thụ ở đây, trước khi thành lỗi của truy vấn.
- * Cookie truy cập hết hạn nhưng phiên còn (refresh token): thử `refreshSession()` đúng một lần rồi gọi lại `/me`;
- * chỉ khi làm mới cũng thất bại mới coi là khách. Lỗi khác (5xx, mạng) vẫn là lỗi.
- */
 export const OPTIONAL_SESSION_QUERY_KEY = ["session", "optional"] as const;
 export type OptionalSessionLoader = () => Promise<StudentSession | null>;
+
+function isTransientRefreshError(error: unknown): boolean {
+  const status = getErrorStatus(error);
+  return status === null || status >= 500;
+}
 
 export async function loadOptionalSession(): Promise<StudentSession | null> {
   const client = createBrowserApiClient();
@@ -34,8 +43,10 @@ export async function loadOptionalSession(): Promise<StudentSession | null> {
   if (response.status === 401) {
     try {
       await refreshSession();
-    } catch {
-      // Làm mới cũng 401 (khách, hoặc refresh token đã hết): coi là khách, không đưa về /login.
+    } catch (refreshError) {
+      if (isTransientRefreshError(refreshError)) {
+        throw refreshError;
+      }
       return null;
     }
     ({ data, error, response } = await client.GET("/api/v1/me"));
@@ -44,11 +55,32 @@ export async function loadOptionalSession(): Promise<StudentSession | null> {
   if (!response.ok || !data) {
     throw toApiStatusError(response.status, error);
   }
+  bindPrincipalIfUnbound(response);
   return data;
 }
 
+export type RebindSessionResult =
+  | { readonly kind: "session"; readonly session: StudentSession; readonly principal: string | null }
+  | { readonly kind: "guest" };
+
+export async function loadSessionForRebind(sessionEventId?: string): Promise<RebindSessionResult> {
+  const client = createUnboundApiClient();
+  const { data, error, response } = await client.GET("/api/v1/me");
+  if (response.status === 401) {
+    return { kind: "guest" };
+  }
+  if (!response.ok || !data) {
+    throw toApiStatusError(response.status, error);
+  }
+  const principal = readPrincipalFromResponse(response);
+  if (principal !== null) {
+    studentPrincipalGuard.bind(principal, sessionEventId);
+  }
+  return { kind: "session", session: data, principal };
+}
+
 export async function loginWithPassword(body: LoginRequest): Promise<LoginResponse> {
-  const client = createBrowserApiClient();
+  const client = createUnboundApiClient();
   const { data, error, response } = await client.POST("/api/v1/auth/login", { body });
   if (!response.ok || !data) {
     throw toApiStatusError(response.status, error);
@@ -65,11 +97,13 @@ export async function changeAccountPassword(body: ChangePasswordRequest): Promis
 }
 
 export async function logoutSession(): Promise<void> {
-  const client = createBrowserApiClient();
+  const client = createUnboundApiClient();
   const { error, response } = await client.POST("/api/v1/auth/logout");
   if (!response.ok && response.status !== 401) {
     throw toApiStatusError(response.status, error);
   }
+  studentPrincipalGuard.reset();
+  notifyStudentSessionLoggedOut();
   try {
     await clearAllAttemptDrafts();
   } catch {
@@ -78,7 +112,7 @@ export async function logoutSession(): Promise<void> {
 }
 
 export async function refreshSession(): Promise<void> {
-  const client = createBrowserApiClient();
+  const client = createUnboundApiClient();
   const { error, response } = await client.POST("/api/v1/auth/refresh");
   if (!response.ok) {
     throw toApiStatusError(response.status, error);
@@ -87,9 +121,9 @@ export async function refreshSession(): Promise<void> {
 
 export async function clearSessionBestEffort(): Promise<void> {
   try {
-    const client = createBrowserApiClient();
+    const client = createUnboundApiClient();
     await client.POST("/api/v1/auth/logout");
   } catch {
-    // Xóa cookie tối đa trước khi chuyển về trang đăng nhập
+    // Best-effort cookie clear before redirecting to login.
   }
 }

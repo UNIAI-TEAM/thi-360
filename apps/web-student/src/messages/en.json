@@ -393,6 +393,11 @@
       "stateSaved": "saved",
       "stateUnsaved": "unsaved"
     },
+    "inlineDenied": {
+      "description": "This attempt is no longer accessible with your current account. Previously shown attempt data has been hidden.",
+      "eyebrow": "No access",
+      "title": "You cannot view this attempt"
+    },
     "partChoice": {
       "busyNotice": "Your section is still being prepared. This page checks automatically.",
       "confirmCta": "Confirm section 3 choice",
@@ -711,6 +716,11 @@
       "guestSignInView": "Sign in to view exam",
       "guestSuccessBody": "Payment for order {code} succeeded. Sign in with the purchasing account to view and start your exam.",
       "guestSuccessHeading": "Payment successful",
+      "inlineDenied": {
+        "description": "This order is no longer accessible with your current account. Previously shown order details have been hidden.",
+        "eyebrow": "No access",
+        "title": "You cannot view this order"
+      },
       "invalidSignatureBody": "The VNPAY response signature is invalid or corrupted. Please check My orders before retrying payment.",
       "invalidSignatureHeading": "Could not verify payment response",
       "loadErrorBody": "Could not load order details right now. Please try again.",
@@ -832,6 +842,11 @@
     "logoutFailed": "Unable to sign out. Please try again.",
     "notFound": "Not found.",
     "proxyNotConfigured": "Web server API address is not configured.",
+    "sessionUnavailable": {
+      "body": "We could not verify your session right now. Please reload the page in a moment.",
+      "heading": "Service temporarily unavailable",
+      "title": "Service temporarily unavailable — Thi 360"
+    },
     "upstreamTimeout": "The server took too long to respond. Please try again later.",
     "upstreamUnavailable": "Unable to connect to the server. Please try again later."
   },
@@ -1817,6 +1832,11 @@
       "subject": "Subject",
       "title": "Attempt details"
     },
+    "inlineDenied": {
+      "description": "This attempt result is no longer accessible with your current account. Previously shown result data has been hidden.",
+      "eyebrow": "No access",
+      "title": "You cannot view this attempt result"
+    },
     "loading": "Loading attempt result",
     "notFinished": {
       "continueAttempt": "Continue attempt",
@@ -2318,7 +2338,15 @@
     "recorded": "Recorded",
     "copyCode": "Copy request code {code}",
     "copiedCode": "Request code copied",
-    "copyFailed": "Couldn’t copy request code"
+    "copyFailed": "Couldn’t copy request code",
+    "inlineDenied": {
+      "backList": "Back to support requests",
+      "eyebrow": "No access",
+      "messagesDescription": "Message history and the reply composer remain hidden until read access to messages is confirmed again.",
+      "messagesTitle": "Conversation messages unavailable",
+      "ticketDescription": "This request does not exist or does not belong to the signed-in account. Previously shown details, messages, and the reply box have been hidden.",
+      "ticketTitle": "This support request is unavailable"
+    }
   },
   "ai": {
     "status": {
