@@ -7,8 +7,14 @@ import vn.unicom.thi360.core.realtime.PRINCIPAL_HEADER_NAME
 import vn.unicom.thi360.core.realtime.PrincipalMismatchException
 import vn.unicom.thi360.core.realtime.PrincipalStore
 
+internal data class SessionRequestStamp(
+    val sessionGeneration: Long,
+    val principalEpoch: Long,
+)
+
 class PrincipalInterceptor(
     private val principalStore: PrincipalStore,
+    private val sessionGenerationProvider: () -> Long = { 0L },
 ) : Interceptor {
 
     @Throws(IOException::class)
@@ -20,9 +26,13 @@ class PrincipalInterceptor(
         }
 
         val sentEpoch = principalStore.epoch()
-        val response = chain.proceed(request)
+        val sentGeneration = sessionGenerationProvider()
+        val taggedRequest = request.newBuilder()
+            .tag(SessionRequestStamp::class.java, SessionRequestStamp(sentGeneration, sentEpoch))
+            .build()
+        val response = chain.proceed(taggedRequest)
 
-        if (principalStore.epoch() != sentEpoch) {
+        if (principalStore.epoch() != sentEpoch || sessionGenerationProvider() != sentGeneration) {
             if (response.code == HTTP_UNAUTHORIZED && principalStore.current() == null) {
                 return response
             }

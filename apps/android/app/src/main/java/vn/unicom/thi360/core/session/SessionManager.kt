@@ -41,7 +41,10 @@ sealed interface RefreshOutcome {
 }
 
 interface TokenRefresher {
-    suspend fun refreshSession(failedAccessToken: String? = null): RefreshOutcome
+    suspend fun refreshSession(
+        failedAccessToken: String? = null,
+        expectedSessionGeneration: Long? = null,
+    ): RefreshOutcome
 }
 
 class SessionManager(
@@ -76,14 +79,49 @@ class SessionManager(
 
     private data class InFlightRefresh(
         val refreshToken: String,
+        val sessionGeneration: Long,
         val deferred: CompletableDeferred<RefreshOutcome>,
     )
 
     private val refreshMutex = Mutex()
     private val logoutInFlight = AtomicBoolean(false)
     private var inFlightRefresh: InFlightRefresh? = null
+    private val sessionTokensLock = Any()
+    private val currentSessionTokens = ArrayDeque<String>()
 
     private val initialTokens = tokenStore.read()
+
+    init {
+        initialTokens?.accessToken?.takeIf { it.isNotBlank() }?.let { recordSessionToken(it) }
+    }
+
+    private fun recordSessionToken(accessToken: String) {
+        if (accessToken.isBlank()) return
+        synchronized(sessionTokensLock) {
+            if (accessToken !in currentSessionTokens) {
+                if (currentSessionTokens.size >= MAX_TRACKED_SESSION_TOKENS) {
+                    currentSessionTokens.removeFirst()
+                }
+                currentSessionTokens.addLast(accessToken)
+            }
+        }
+    }
+
+    private fun replaceSessionTokens(accessToken: String?) {
+        synchronized(sessionTokensLock) {
+            currentSessionTokens.clear()
+            if (!accessToken.isNullOrBlank()) {
+                currentSessionTokens.addLast(accessToken)
+            }
+        }
+    }
+
+    private fun isTokenFromCurrentSession(failedAccessToken: String, storedAccessToken: String): Boolean {
+        if (failedAccessToken == storedAccessToken) return true
+        return synchronized(sessionTokensLock) {
+            failedAccessToken in currentSessionTokens
+        }
+    }
 
     private val _state = MutableStateFlow(initialStateFrom(initialTokens, startLocked))
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -120,6 +158,7 @@ class SessionManager(
                 val stored = result.data.copy(username = resolvedUsername)
                 refreshMutex.withLock {
                     inFlightRefresh = null
+                    replaceSessionTokens(stored.accessToken)
                     principalStore.reset()
                     onSessionCleared()
                     tokenStore.write(stored)
@@ -142,6 +181,7 @@ class SessionManager(
                 ) {
                     refreshMutex.withLock {
                         inFlightRefresh = null
+                        replaceSessionTokens(null)
                         principalStore.reset()
                         onSessionCleared()
                         _currentAccountId.value = null
@@ -169,6 +209,7 @@ class SessionManager(
                 val previousRefreshToken = refreshMutex.withLock {
                     val oldToken = tokenStore.read()?.refreshToken
                     inFlightRefresh = null
+                    replaceSessionTokens(stored.accessToken)
                     principalStore.reset()
                     onSessionCleared()
                     tokenStore.write(stored)
@@ -198,6 +239,7 @@ class SessionManager(
                     val previousRefreshToken = refreshMutex.withLock {
                         val oldToken = tokenStore.read()?.refreshToken
                         inFlightRefresh = null
+                        replaceSessionTokens(null)
                         principalStore.reset()
                         tokenStore.clear()
                         _currentAccountId.value = null
@@ -268,7 +310,10 @@ class SessionManager(
         return outcome
     }
 
-    override suspend fun refreshSession(failedAccessToken: String?): RefreshOutcome {
+    override suspend fun refreshSession(
+        failedAccessToken: String?,
+        expectedSessionGeneration: Long?,
+    ): RefreshOutcome {
         var existingDeferred: CompletableDeferred<RefreshOutcome>? = null
         var ownedInFlight: InFlightRefresh? = null
         var storedUsername: String? = null
@@ -278,15 +323,28 @@ class SessionManager(
             if (stored == null) {
                 return RefreshOutcome.SignedOut
             }
-            if (failedAccessToken != null && stored.accessToken != failedAccessToken) {
-                return RefreshOutcome.Refreshed(stored)
+            val currentGen = _sessionGeneration.value
+            if (expectedSessionGeneration != null && expectedSessionGeneration != currentGen) {
+                return RefreshOutcome.SignedOut
+            }
+            if (failedAccessToken != null) {
+                if (!isTokenFromCurrentSession(failedAccessToken, stored.accessToken)) {
+                    return RefreshOutcome.SignedOut
+                }
+                if (stored.accessToken != failedAccessToken) {
+                    return RefreshOutcome.Refreshed(stored)
+                }
             }
             val currentInFlight = inFlightRefresh
-            if (currentInFlight != null && currentInFlight.refreshToken == stored.refreshToken) {
+            if (currentInFlight != null &&
+                currentInFlight.refreshToken == stored.refreshToken &&
+                currentInFlight.sessionGeneration == currentGen
+            ) {
                 existingDeferred = currentInFlight.deferred
             } else {
                 val created = InFlightRefresh(
                     refreshToken = stored.refreshToken,
+                    sessionGeneration = currentGen,
                     deferred = CompletableDeferred(),
                 )
                 inFlightRefresh = created
@@ -302,6 +360,7 @@ class SessionManager(
             val outcome = try {
                 executeSingleFlightRefresh(
                     refreshToken = owned.refreshToken,
+                    expectedGeneration = owned.sessionGeneration,
                     fallbackUsername = storedUsername,
                 )
             } catch (_: CancellationException) {
@@ -322,12 +381,16 @@ class SessionManager(
 
     private suspend fun executeSingleFlightRefresh(
         refreshToken: String,
+        expectedGeneration: Long,
         fallbackUsername: String?,
     ): RefreshOutcome = when (val result = authGateway.refresh(refreshToken)) {
         is ApiResult.Success -> {
             refreshMutex.withLock {
                 val stillStored = tokenStore.read()
-                if (stillStored == null || stillStored.refreshToken != refreshToken) {
+                if (stillStored == null ||
+                    stillStored.refreshToken != refreshToken ||
+                    _sessionGeneration.value != expectedGeneration
+                ) {
                     return RefreshOutcome.SignedOut
                 }
                 val resolvedUsername = result.data.username ?: stillStored.username ?: fallbackUsername
@@ -337,6 +400,7 @@ class SessionManager(
                     accountId = resolvedAccountId,
                 )
                 tokenStore.write(updated)
+                recordSessionToken(updated.accessToken)
                 _currentAccountId.value = updated.accountId
                 _state.value = when {
                     _state.value is SessionState.Locked -> SessionState.Locked(
@@ -361,10 +425,14 @@ class SessionManager(
                     result.error?.code == CODE_APP_STUDENT_ONLY -> {
                     refreshMutex.withLock {
                         val stillStored = tokenStore.read()
-                        if (stillStored == null || stillStored.refreshToken != refreshToken) {
+                        if (stillStored == null ||
+                            stillStored.refreshToken != refreshToken ||
+                            _sessionGeneration.value != expectedGeneration
+                        ) {
                             return RefreshOutcome.SignedOut
                         }
                         val username = stillStored.username ?: fallbackUsername.orEmpty()
+                        replaceSessionTokens(null)
                         principalStore.reset()
                         tokenStore.clear()
                         _currentAccountId.value = null
@@ -382,9 +450,13 @@ class SessionManager(
                 result.statusCode == HTTP_UNAUTHORIZED -> {
                     refreshMutex.withLock {
                         val stillStored = tokenStore.read()
-                        if (stillStored == null || stillStored.refreshToken != refreshToken) {
+                        if (stillStored == null ||
+                            stillStored.refreshToken != refreshToken ||
+                            _sessionGeneration.value != expectedGeneration
+                        ) {
                             return RefreshOutcome.SignedOut
                         }
+                        replaceSessionTokens(null)
                         principalStore.reset()
                         tokenStore.clear()
                         _currentAccountId.value = null
@@ -402,7 +474,10 @@ class SessionManager(
                 else -> {
                     refreshMutex.withLock {
                         val stillStored = tokenStore.read()
-                        if (stillStored == null || stillStored.refreshToken != refreshToken) {
+                        if (stillStored == null ||
+                            stillStored.refreshToken != refreshToken ||
+                            _sessionGeneration.value != expectedGeneration
+                        ) {
                             return RefreshOutcome.SignedOut
                         }
                         markOfflineIfSignedInLocked()
@@ -415,7 +490,10 @@ class SessionManager(
         is ApiResult.NetworkFailure -> {
             refreshMutex.withLock {
                 val stillStored = tokenStore.read()
-                if (stillStored == null || stillStored.refreshToken != refreshToken) {
+                if (stillStored == null ||
+                    stillStored.refreshToken != refreshToken ||
+                    _sessionGeneration.value != expectedGeneration
+                ) {
                     return RefreshOutcome.SignedOut
                 }
                 markOfflineIfSignedInLocked()
@@ -556,6 +634,7 @@ class SessionManager(
     suspend fun adoptSession(tokens: Tokens) {
         refreshMutex.withLock {
             inFlightRefresh = null
+            replaceSessionTokens(tokens.accessToken)
             principalStore.reset()
             onSessionCleared()
             tokenStore.write(tokens)
@@ -585,6 +664,7 @@ class SessionManager(
     suspend fun clearSession(reason: SignOutReason = SignOutReason.None) {
         refreshMutex.withLock {
             inFlightRefresh = null
+            replaceSessionTokens(null)
             principalStore.reset()
             tokenStore.clear()
             _currentAccountId.value = null
@@ -623,6 +703,7 @@ class SessionManager(
             val refreshToken = refreshMutex.withLock {
                 inFlightRefresh = null
                 val existing = tokenStore.read()?.refreshToken ?: snapshot?.refreshToken
+                replaceSessionTokens(null)
                 principalStore.reset()
                 tokenStore.clear()
                 _currentAccountId.value = null
@@ -646,6 +727,7 @@ class SessionManager(
         const val CODE_APP_STUDENT_ONLY = "APP_STUDENT_ONLY"
         private const val HTTP_UNAUTHORIZED = 401
         private const val HTTP_FORBIDDEN = 403
+        private const val MAX_TRACKED_SESSION_TOKENS = 16
 
         private fun initialStateFrom(tokens: Tokens?, startLocked: Boolean): SessionState =
             when {

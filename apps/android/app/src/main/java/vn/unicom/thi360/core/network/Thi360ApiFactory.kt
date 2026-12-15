@@ -241,9 +241,15 @@ object Thi360ApiFactory {
             .addInterceptor(acceptLanguageInterceptor)
             .addInterceptor(platformHeaderInterceptor)
             .addInterceptor(AuthHeaderInterceptor { sessionManager.currentAccessToken() })
-            .addInterceptor(PrincipalInterceptor(principalStore))
+            .addInterceptor(PrincipalInterceptor(principalStore) { sessionManager.sessionGeneration.value })
             .addInterceptor(redactingLogger)
-            .authenticator(TokenAuthenticator(sessionManager))
+            .authenticator(
+                TokenAuthenticator(
+                    tokenRefresher = sessionManager,
+                    principalStore = principalStore,
+                    sessionGenerationProvider = { sessionManager.sessionGeneration.value },
+                ),
+            )
             .build()
 
         val authenticatedApiClient = ApiClient(
