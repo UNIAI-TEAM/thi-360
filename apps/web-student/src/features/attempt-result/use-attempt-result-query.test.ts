@@ -458,7 +458,7 @@ describe("useAttemptResultQuery realtime, deadline debt & #35 (AC-1, AC-2)", () 
   it("R2-4 (#8): unhealthy -> hidden -> visible (gia hạn 180s) -> healthy -> poll 125s -> qua hạn mới 180s vẫn đọc 1 GET nợ bù và áp SCORED", async () => {
     vi.useFakeTimers();
     setVisibility("visible");
-    const hub = createFakeRealtimeHub({ kind: "unhealthy", since: 0 });
+    const hub = createFakeRealtimeHub({ kind: "unhealthy", reason: "error" });
     let scored = false;
     const loadResult = vi.fn(async () =>
       scored
