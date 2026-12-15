@@ -50,7 +50,7 @@ class SupportGroupIntakeConcurrencyIT extends AbstractIntegrationTest {
             if (!directory.intakeGroupId().equals(originalIntakeId)) {
                 setPlatformActor();
                 int v = versionOf(originalIntakeId);
-                administration.makeIntake(originalIntakeId, v);
+                administration.makeIntake(originalIntakeId, v, null);
             }
         } finally {
             SecurityContextHolder.clearContext();
@@ -63,7 +63,7 @@ class SupportGroupIntakeConcurrencyIT extends AbstractIntegrationTest {
         UUID intakeId = directory.intakeGroupId();
         int version = versionOf(intakeId);
 
-        assertThatThrownBy(() -> administration.suspend(intakeId, version))
+        assertThatThrownBy(() -> administration.suspend(intakeId, version, null))
                 .isInstanceOf(ConflictException.class)
                 .extracting(ex -> ((ConflictException) ex).getCode())
                 .isEqualTo("SUPPORT_GROUP_INTAKE_CONFLICT");
@@ -79,9 +79,9 @@ class SupportGroupIntakeConcurrencyIT extends AbstractIntegrationTest {
         setPlatformActor();
         String suffix = shortSuffix();
         SupportGroupRecord group = administration.create("Nhóm tạm " + suffix, "Temp team " + suffix);
-        SupportGroupRecord suspended = administration.suspend(group.id(), group.version());
+        SupportGroupRecord suspended = administration.suspend(group.id(), group.version(), null);
 
-        assertThatThrownBy(() -> administration.makeIntake(suspended.id(), suspended.version()))
+        assertThatThrownBy(() -> administration.makeIntake(suspended.id(), suspended.version(), null))
                 .isInstanceOf(ConflictException.class)
                 .extracting(ex -> ((ConflictException) ex).getCode())
                 .isEqualTo("SUPPORT_GROUP_INTAKE_CONFLICT");
@@ -101,14 +101,14 @@ class SupportGroupIntakeConcurrencyIT extends AbstractIntegrationTest {
         try (var pool = Executors.newSingleThreadExecutor()) {
             var makeIntakeResult = tx.execute(status -> {
                 int leaderPid = pid();
-                administration.suspend(groupA.id(), initialVersion);
+                administration.suspend(groupA.id(), initialVersion, null);
 
                 var peer = CompletableFuture.supplyAsync(() -> {
                     setPlatformActor();
                     try {
                         tx.executeWithoutResult(other -> {
                             peerPid.complete(pid());
-                            administration.makeIntake(groupA.id(), initialVersion);
+                            administration.makeIntake(groupA.id(), initialVersion, null);
                         });
                         return "OK";
                     } catch (ConflictException ex) {
@@ -148,7 +148,7 @@ class SupportGroupIntakeConcurrencyIT extends AbstractIntegrationTest {
         try (var pool = Executors.newSingleThreadExecutor()) {
             var secondFuture = tx.execute(status -> {
                 int leaderPid = pid();
-                SupportGroupRecord updatedFirst = administration.makeIntake(first.id(), first.version());
+                SupportGroupRecord updatedFirst = administration.makeIntake(first.id(), first.version(), null);
                 assertThat(updatedFirst.intake()).isTrue();
                 assertThat(updatedFirst.status()).isEqualTo(SupportGroupStatus.ACTIVE);
 
@@ -157,7 +157,7 @@ class SupportGroupIntakeConcurrencyIT extends AbstractIntegrationTest {
                     try {
                         return tx.execute(other -> {
                             peerPid.complete(pid());
-                            return administration.makeIntake(second.id(), second.version());
+                            return administration.makeIntake(second.id(), second.version(), null);
                         });
                     } finally {
                         SecurityContextHolder.clearContext();
