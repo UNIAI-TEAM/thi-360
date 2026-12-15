@@ -196,19 +196,20 @@ final class AppRouter {
 
     func accountViewModel(
         sessionStore: SessionStore,
-        biometricManager: BiometricManager,
+        biometricManager: BiometricManager? = nil,
         pushPermissionController: PushPermissionController? = nil
     ) -> AccountViewModel {
         if let existing = cachedAccountVM,
            existing.sessionStore === sessionStore,
-           existing.biometricManager === biometricManager,
-           existing.pushPermissionController === pushPermissionController
+           biometricManager.map({ existing.biometricManager === $0 }) ?? true,
+           pushPermissionController.map({ existing.pushPermissionController === $0 }) ?? true
         {
             return existing
         }
+        let resolvedBiometricManager = biometricManager ?? sessionStore.biometricManager ?? BiometricManager()
         let viewModel = AccountViewModel(
             sessionStore: sessionStore,
-            biometricManager: biometricManager,
+            biometricManager: resolvedBiometricManager,
             pushPermissionController: pushPermissionController
         )
         cachedAccountVM = viewModel

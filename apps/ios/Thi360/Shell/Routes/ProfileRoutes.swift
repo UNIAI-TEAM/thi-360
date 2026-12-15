@@ -47,15 +47,10 @@ private struct ProfileRouteHostView: View {
     @Bindable var preferences: AppPreferences
 
     @Environment(\.sessionStore) private var sessionStore
-    @State private var fallbackBiometricManager = BiometricManager()
 
     var body: some View {
         if let sessionStore {
-            let biometricManager = sessionStore.biometricManager ?? fallbackBiometricManager
-            let accountVM = router.accountViewModel(
-                sessionStore: sessionStore,
-                biometricManager: biometricManager
-            )
+            let accountVM = router.accountViewModel(sessionStore: sessionStore)
             ProfileView(
                 viewModel: accountVM.ensureProfileViewModel(),
                 preferences: preferences,
@@ -83,15 +78,10 @@ private struct VerifyEmailRouteHostView: View {
     @Bindable var preferences: AppPreferences
 
     @Environment(\.sessionStore) private var sessionStore
-    @State private var fallbackBiometricManager = BiometricManager()
 
     var body: some View {
         if let sessionStore {
-            let biometricManager = sessionStore.biometricManager ?? fallbackBiometricManager
-            let accountVM = router.accountViewModel(
-                sessionStore: sessionStore,
-                biometricManager: biometricManager
-            )
+            let accountVM = router.accountViewModel(sessionStore: sessionStore)
             VerifyEmailView(
                 model: accountVM.verifyEmailModel(),
                 preferences: preferences,
@@ -119,15 +109,10 @@ private struct DeleteAccountRouteHostView: View {
     @Bindable var preferences: AppPreferences
 
     @Environment(\.sessionStore) private var sessionStore
-    @State private var fallbackBiometricManager = BiometricManager()
 
     var body: some View {
         if let sessionStore {
-            let biometricManager = sessionStore.biometricManager ?? fallbackBiometricManager
-            let accountVM = router.accountViewModel(
-                sessionStore: sessionStore,
-                biometricManager: biometricManager
-            )
+            let accountVM = router.accountViewModel(sessionStore: sessionStore)
             DeleteAccountView(
                 viewModel: accountVM.ensureDeleteAccountViewModel(),
                 preferences: preferences,
