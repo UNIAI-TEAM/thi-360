@@ -1,0 +1,297 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import {
+  ADMIN_URL,
+  CookieSession,
+  STUDENT_URL,
+  clearPerfMarks,
+  createBufferingProxy,
+  loadPerfSecrets,
+  readPerfMarks,
+  readSlotCount,
+  waitUntil,
+  writePerfReport,
+} from "./lib/perf-client";
+
+const secrets = loadPerfSecrets();
+
+test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => {
+  test("@hops-proxy web-student (80 → web-student → 8081 → backend): ready, không gom khung, header/cookie, read-all 409/204, đóng hủy upstream", async () => {
+    const student = new CookieSession(STUDENT_URL);
+    await student.login("perf-1", secrets.userPassword);
+    const me = await student.me();
+    expect(me.principal).toBeTruthy();
+
+    clearPerfMarks();
+    const openStartedAt = Date.now();
+    const sse = await student.openSse("/me/events");
+    try {
+      expect(sse.status).toBe(200);
+      expect(sse.headers.get("content-type")).toContain("text/event-stream");
+      expect(sse.headers.get("cache-control")).toContain("no-store");
+      expect(sse.headers.get("x-accel-buffering")).toBe("no");
+      expect(sse.principal).toBe(me.principal);
+
+      const iter = sse.frames[Symbol.asyncIterator]();
+      const first = await Promise.race([
+        iter.next(),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Quá hạn 10s chờ khung ready (web-student)")), 10_000)),
+      ]);
+      expect(first.done).toBe(false);
+      expect(first.value.event).toBe("ready");
+      const readyObservedMs = first.value.receivedAt - openStartedAt;
+      expect(readyObservedMs).toBeLessThanOrEqual(10_000);
+
+      // Tạo hai phiếu cách nhau 2,2 giây (cửa sổ support.thread = 1 giây): hai khung phải đến cách nhau >= 1,5 giây.
+      const createTicket = async (tag: string) => {
+        const res = await student.request<{ ticketId: string }>("POST", "/me/support/tickets", {
+          body: {
+            requestKey: `perf-hops-${tag}-${randomUUID().slice(0, 8)}`,
+            category: "OTHER",
+            description: `Kiểm tra luồng SSE không gom đệm (${tag})`,
+          },
+        });
+        expect([200, 201]).toContain(res.status);
+        expect(res.principal).toBe(me.principal);
+        return res.json?.ticketId ?? "";
+      };
+
+      const nextSupportFrame = async (timeoutMs: number) => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          const item = await Promise.race([
+            iter.next(),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error("Quá hạn chờ khung support.thread")), Math.max(100, deadline - Date.now())),
+            ),
+          ]);
+          if (item.done) throw new Error("Luồng web-student đóng sớm trước khi nhận khung");
+          if (item.value.event === "support.thread") return item.value;
+        }
+        throw new Error("Không nhận được khung support.thread trong hạn");
+      };
+
+      const t1Id = await createTicket("frame1");
+      const f1 = await nextSupportFrame(5_000);
+      expect(f1.key).toBe(t1Id);
+
+      await new Promise((r) => setTimeout(r, 2_200));
+
+      const t2Id = await createTicket("frame2");
+      const f2 = await nextSupportFrame(5_000);
+      expect(f2.key).toBe(t2Id);
+
+      const frameGapMs = f2.receivedAt - f1.receivedAt;
+      expect(frameGapMs).toBeGreaterThanOrEqual(1_500);
+
+      // Kiểm perf-marks đã ghi vào Redis cho thao tác thật (xác nhận thi360.realtime.perf-marks.enabled=true).
+      const marks = readPerfMarks();
+      expect(marks.some((m) => m.topic === "support.thread" && m.matchKey === me.id)).toBe(true);
+
+      // Read-all qua hai chặng proxy: supports + chủ sai -> 409 PRINCIPAL_MISMATCH, khớp -> 204.
+      const wrongPrincipalRes = await student.request<{ code?: string }>(
+        "POST",
+        "/me/notifications/read-all?supports=ANNOUNCEMENT&expectedPrincipal=wrong-principal-value",
+      );
+      expect(wrongPrincipalRes.status).toBe(409);
+      expect(wrongPrincipalRes.json?.code).toBe("PRINCIPAL_MISMATCH");
+      expect(wrongPrincipalRes.principal).toBe(me.principal);
+
+      const okPrincipalRes = await student.request(
+        "POST",
+        `/me/notifications/read-all?supports=ANNOUNCEMENT&expectedPrincipal=${encodeURIComponent(me.principal ?? "")}`,
+      );
+      expect(okPrincipalRes.status).toBe(204);
+      expect(okPrincipalRes.principal).toBe(me.principal);
+
+      expect(readSlotCount("APP", me.id)).toBeGreaterThanOrEqual(1);
+      writePerfReport({
+        case: "hops-student",
+        readyObservedMs,
+        frameGapMs,
+        readAllWrongStatus: wrongPrincipalRes.status,
+        readAllMatchStatus: okPrincipalRes.status,
+      });
+    } finally {
+      sse.close();
+    }
+
+    const released = await waitUntil(() => readSlotCount("APP", me.id) === 0, 8_000, 250);
+    expect(released).toBe(true);
+  });
+
+  test("@hops-proxy web-admin (82 → web-admin → 8081 → backend): ready, không gom khung, header/cookie, đóng hủy upstream", async () => {
+    const admin = new CookieSession(ADMIN_URL);
+    await admin.login("platform", secrets.platformPassword);
+    const me = await admin.me();
+    expect(me.principal).toBeTruthy();
+
+    const student = new CookieSession(STUDENT_URL);
+    await student.login("perf-2", secrets.userPassword);
+
+    const openStartedAt = Date.now();
+    const sse = await admin.openSse("/admin/events");
+    try {
+      expect(sse.status).toBe(200);
+      expect(sse.headers.get("content-type")).toContain("text/event-stream");
+      expect(sse.headers.get("cache-control")).toContain("no-store");
+      expect(sse.headers.get("x-accel-buffering")).toBe("no");
+      expect(sse.principal).toBe(me.principal);
+
+      const iter = sse.frames[Symbol.asyncIterator]();
+      const first = await Promise.race([
+        iter.next(),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Quá hạn 10s chờ khung ready (web-admin)")), 10_000)),
+      ]);
+      expect(first.done).toBe(false);
+      expect(first.value.event).toBe("ready");
+      const readyObservedMs = first.value.receivedAt - openStartedAt;
+      expect(readyObservedMs).toBeLessThanOrEqual(10_000);
+
+      // Hai phiếu tạo cách nhau 5,6 giây (ngoài cửa sổ gộp 5 giây của desk.tickets) -> hai khung đến tách biệt.
+      const nextDeskFrame = async (timeoutMs: number) => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          const item = await Promise.race([
+            iter.next(),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error("Quá hạn chờ khung desk.tickets")), Math.max(100, deadline - Date.now())),
+            ),
+          ]);
+          if (item.done) throw new Error("Luồng web-admin đóng sớm trước khi nhận khung");
+          if (item.value.event === "desk.tickets") return item.value;
+        }
+        throw new Error("Không nhận được khung desk.tickets trong hạn");
+      };
+
+      const sendTicket = async (tag: string) => {
+        const res = await student.request("POST", "/me/support/tickets", {
+          body: {
+            requestKey: `perf-admin-hops-${tag}-${randomUUID().slice(0, 8)}`,
+            category: "OTHER",
+            description: `Kiểm tra luồng admin SSE (${tag})`,
+          },
+        });
+        expect([200, 201]).toContain(res.status);
+      };
+
+      await sendTicket("a1");
+      const f1 = await nextDeskFrame(6_000);
+
+      await new Promise((r) => setTimeout(r, 5_600));
+
+      await sendTicket("a2");
+      const f2 = await nextDeskFrame(6_000);
+      expect(f2.receivedAt - f1.receivedAt).toBeGreaterThanOrEqual(1_500);
+
+      expect(readSlotCount("PLATFORM", me.id)).toBeGreaterThanOrEqual(1);
+    } finally {
+      sse.close();
+    }
+
+    const released = await waitUntil(() => readSlotCount("PLATFORM", me.id) === 0, 8_000, 250);
+    expect(released).toBe(true);
+  });
+
+  test("@hops-proxy giữ kênh khỏe qua >= 3 nhịp ping (> 60 giây) trên cả hai web", async () => {
+    test.setTimeout(150_000);
+
+    const student = new CookieSession(STUDENT_URL);
+    await student.login("perf-3", secrets.userPassword);
+    const studentMe = await student.me();
+
+    const admin = new CookieSession(ADMIN_URL);
+    await admin.login("platform", secrets.platformPassword);
+    const adminMe = await admin.me();
+
+    const startedAt = Date.now();
+    const studentSse = await student.openSse("/me/events");
+    const adminSse = await admin.openSse("/admin/events");
+
+    const collectThreePings = async (sse: typeof studentSse, label: string) => {
+      let sawReady = false;
+      const pings: number[] = [];
+      for await (const frame of sse.frames) {
+        if (frame.event === "ready") sawReady = true;
+        if (frame.event === "ping") {
+          pings.push(frame.receivedAt);
+          if (pings.length >= 3) break;
+        }
+      }
+      expect(sawReady, `${label} phải nhận ready`).toBe(true);
+      expect(pings.length, `${label} phải nhận >= 3 nhịp ping`).toBeGreaterThanOrEqual(3);
+      return pings;
+    };
+
+    try {
+      expect(studentSse.status).toBe(200);
+      expect(adminSse.status).toBe(200);
+      const [studentPings, adminPings] = await Promise.all([
+        collectThreePings(studentSse, "web-student"),
+        collectThreePings(adminSse, "web-admin"),
+      ]);
+      const lastStudentPing = studentPings.at(-1) ?? 0;
+      const lastAdminPing = adminPings.at(-1) ?? 0;
+      const studentElapsed = lastStudentPing - startedAt;
+      const adminElapsed = lastAdminPing - startedAt;
+      expect(studentElapsed).toBeGreaterThan(60_000);
+      expect(adminElapsed).toBeGreaterThan(60_000);
+    } finally {
+      studentSse.close();
+      adminSse.close();
+    }
+
+    expect(await waitUntil(() => readSlotCount("APP", studentMe.id) === 0, 8_000, 250)).toBe(true);
+    expect(await waitUntil(() => readSlotCount("PLATFORM", adminMe.id) === 0, 8_000, 250)).toBe(true);
+  });
+
+  test("@hops-buffer chèn bộ gom đệm trước ready (dự phòng sau 10s) và sau ready (dự phòng sau 60s)", async ({ browser }) => {
+    test.setTimeout(150_000);
+
+    const student = new CookieSession(STUDENT_URL);
+    await student.login("perf-4", secrets.userPassword);
+
+    // 1. Gom đệm trước ready: không gửi byte nào sau header 200 -> trang phải vào dự phòng sau ~10 giây.
+    const beforeProxy = await createBufferingProxy(STUDENT_URL, "before-ready");
+    try {
+      const ctx = await browser.newContext();
+      await student.injectIntoContext(ctx, beforeProxy.url);
+      const page = await ctx.newPage();
+      const readTimes: number[] = [];
+      page.on("request", (req) => {
+        if (req.method() === "GET" && req.url().includes("/api/v1/me/notifications/unread-count")) {
+          readTimes.push(Date.now());
+        }
+      });
+      await page.goto(`${beforeProxy.url}/home`, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(16_000);
+      // Khi hub không nhận ready trong 10s, kênh bị coi là không khỏe và màn phải gọi dự phòng.
+      expect(readTimes.length).toBeGreaterThanOrEqual(2);
+      await ctx.close();
+    } finally {
+      await beforeProxy.close();
+    }
+
+    // 2. Gom đệm sau ready: nhả khung ready rồi im hẳn -> sau ~60 giây không khung nào phải vào dự phòng.
+    const afterProxy = await createBufferingProxy(STUDENT_URL, "after-ready");
+    try {
+      const ctx = await browser.newContext();
+      await student.injectIntoContext(ctx, afterProxy.url);
+      const page = await ctx.newPage();
+      const readTimes: number[] = [];
+      page.on("request", (req) => {
+        if (req.method() === "GET" && req.url().includes("/api/v1/me/notifications/unread-count")) {
+          readTimes.push(Date.now());
+        }
+      });
+      const openedAt = Date.now();
+      await page.goto(`${afterProxy.url}/home`, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(66_000);
+      const afterSilenceReads = readTimes.filter((t) => t - openedAt >= 58_000);
+      expect(afterSilenceReads.length).toBeGreaterThanOrEqual(1);
+      await ctx.close();
+    } finally {
+      await afterProxy.close();
+    }
+  });
+});

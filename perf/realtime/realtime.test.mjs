@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -271,4 +273,39 @@ test("AC-2 & AC-3 kiểm định scenarios.json thật hợp lệ và bắt mọ
   const mismatchedTransitions = structuredClone(REAL_SCENARIOS);
   mismatchedTransitions.load["don-ghi"].transitions.pop();
   assert.equal(validateScenarios(mismatchedTransitions).ok, false);
+});
+
+test("up.sh --init-only sinh THI360_PRINCIPAL_KEY mới và bổ sung vào .env.perf cũ thiếu dòng mà không in giá trị", () => {
+  const bashExe = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
+  const dir = mkdtempSync(join(tmpdir(), "thi360-up-init-"));
+  try {
+    const upCopy = join(dir, "up.sh");
+    copyFileSync(resolve(HERE, "../stack/up.sh"), upCopy);
+
+    // 1. Tạo mới .env.perf
+    const out1 = execFileSync(bashExe, [upCopy, "--init-only"], { encoding: "utf8" });
+    const envPath = join(dir, ".env.perf");
+    const content1 = readFileSync(envPath, "utf8");
+    const lines1 = content1.split(/\r?\n/).filter((l) => l.startsWith("THI360_PRINCIPAL_KEY="));
+    assert.equal(lines1.length, 1);
+    const val1 = lines1[0].slice("THI360_PRINCIPAL_KEY=".length);
+    assert.ok(val1.length >= 32, "khóa sinh ra phải đủ >= 32 ký tự");
+    assert.equal(out1.includes(val1), false, "không được in giá trị khóa ra stdout");
+
+    // 2. Bổ sung vào .env.perf cũ thiếu THI360_PRINCIPAL_KEY, giữ nguyên các khóa cũ
+    const withoutKey = content1
+      .split(/\r?\n/)
+      .filter((l) => !l.startsWith("THI360_PRINCIPAL_KEY="))
+      .join("\n");
+    writeFileSync(envPath, withoutKey, "utf8");
+    const out2 = execFileSync(bashExe, [upCopy, "--init-only"], { encoding: "utf8" });
+    const content2 = readFileSync(envPath, "utf8");
+    const lines2 = content2.split(/\r?\n/).filter((l) => l.startsWith("THI360_PRINCIPAL_KEY="));
+    assert.equal(lines2.length, 1);
+    const val2 = lines2[0].slice("THI360_PRINCIPAL_KEY=".length);
+    assert.ok(val2.length >= 32);
+    assert.equal(out2.includes(val2), false, "không được in giá trị khóa khi bổ sung");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
