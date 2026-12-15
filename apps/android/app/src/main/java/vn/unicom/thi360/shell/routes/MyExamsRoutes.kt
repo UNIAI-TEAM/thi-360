@@ -175,6 +175,11 @@ private fun MyExamsRoute(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(notificationsVm) {
+        onDispose {
+            notificationsVm?.stopUnreadPolling()
+        }
+    }
     DisposableEffect(lifecycleOwner, notificationsVm) {
         if (notificationsVm == null) {
             onDispose {}
@@ -192,7 +197,6 @@ private fun MyExamsRoute(
             lifecycleOwner.lifecycle.addObserver(observer)
             onDispose {
                 lifecycleOwner.lifecycle.removeObserver(observer)
-                notificationsVm.stopUnreadPolling()
             }
         }
     }

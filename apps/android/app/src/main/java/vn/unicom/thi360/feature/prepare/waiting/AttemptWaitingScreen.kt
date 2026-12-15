@@ -302,6 +302,13 @@ fun AttemptWaitingScreen(
         }
     }
 
+    DisposableEffect(poller) {
+        onDispose {
+            poller?.let { savedElapsedMs = it.currentElapsedMs() }
+            poller?.stop()
+        }
+    }
+
     DisposableEffect(lifecycleOwner, poller) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -324,8 +331,6 @@ fun AttemptWaitingScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            poller?.let { savedElapsedMs = it.currentElapsedMs() }
-            poller?.stop()
         }
     }
 
