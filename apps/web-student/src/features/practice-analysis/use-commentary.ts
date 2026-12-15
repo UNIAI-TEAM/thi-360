@@ -1,7 +1,14 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { effectiveInterval, useRealtimeHealth, useRealtimeSync } from "@thi360/web-kit/realtime";
+import {
+  createSyncGate,
+  effectiveInterval,
+  useRealtimeHealth,
+  useRealtimeSync,
+  type SyncGate,
+  type SyncReason,
+} from "@thi360/web-kit/realtime";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type AiBlockState,
@@ -116,6 +123,16 @@ export function useCommentary(
     healthRef.current = health;
   }, [health]);
 
+  const cachedOnMountKeyRef = useRef<string | null>(null);
+  const hadCachedDataOnMountRef = useRef(false);
+  const cacheIdentity = scopeKey ?? "";
+  if (cachedOnMountKeyRef.current !== cacheIdentity) {
+    cachedOnMountKeyRef.current = cacheIdentity;
+    hadCachedDataOnMountRef.current = Boolean(
+      activeScope && queryClient.getQueryData<CommentaryResponse>(queryKey) !== undefined,
+    );
+  }
+
   const query = useGatedQuery(source, {
     queryKey,
     queryFn: () => loadRef.current(activeScope!),
@@ -128,16 +145,46 @@ export function useCommentary(
   });
 
   const isGenerating = Boolean(!query.isDenied && query.data?.state?.kind === "Generating");
+  const subscribeWatch =
+    Boolean(activeScope) && !query.isDenied && (query.data === undefined || isGenerating);
+
   const refetchRef = useRef(query.refetch);
+  const isGeneratingRef = useRef(isGenerating);
+  const hasDataRef = useRef(query.data !== undefined);
   useEffect(() => {
     refetchRef.current = query.refetch;
-  }, [query.refetch]);
-  const syncCommentary = useCallback(() => {
-    void refetchRef.current();
+    isGeneratingRef.current = isGenerating;
+    hasDataRef.current = query.data !== undefined;
+  }, [isGenerating, query.data, query.refetch]);
+
+  const syncGateRef = useRef<SyncGate | null>(null);
+  useEffect(() => {
+    const gate = createSyncGate(async () => {
+      if (hasDataRef.current && !isGeneratingRef.current) return;
+      await refetchRef.current();
+    });
+    syncGateRef.current = gate;
+    return () => {
+      gate.dispose();
+      syncGateRef.current = null;
+    };
+  }, [scopeKey]);
+
+  useEffect(() => {
+    if (health.kind === "healthy" && Boolean(activeScope) && isGenerating && hadCachedDataOnMountRef.current) {
+      syncGateRef.current?.attachToHealthy(true);
+    }
+  }, [activeScope, health.kind, isGenerating]);
+
+  const syncCommentary = useCallback((reasons: SyncReason[]) => {
+    syncGateRef.current?.request(reasons);
+  }, []);
+  const syncFallback = useCallback(() => {
+    syncGateRef.current?.request("resync");
   }, []);
 
-  useRealtimeSync("practice.commentary", null, syncCommentary, Boolean(activeScope) && isGenerating);
-  useRealtimeFallbackRefetch(Boolean(activeScope) && isGenerating, syncCommentary);
+  useRealtimeSync("practice.commentary", null, syncCommentary, subscribeWatch);
+  useRealtimeFallbackRefetch(Boolean(activeScope) && isGenerating, syncFallback);
 
   const serverState = useMemo<AiBlockState<CommentaryOutput>>(() => {
     if (!activeScope) return { kind: "Hidden" };

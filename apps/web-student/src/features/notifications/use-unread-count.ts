@@ -1,7 +1,12 @@
 "use client";
 
-import { useRealtimeInterval } from "@thi360/web-kit/realtime";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  createSyncGate,
+  useRealtimeInterval,
+  type SyncGate,
+  type SyncReason,
+} from "@thi360/web-kit/realtime";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGatedQuery } from "@/lib/realtime/gated-query";
 import { notificationsUnreadSource } from "@/lib/realtime/sources";
 import {
@@ -54,6 +59,25 @@ export function useUnreadCount({
     latestRef.current = { active, pauseRefetch, refetch: query.refetch };
   });
 
+  const syncGateRef = useRef<SyncGate | null>(null);
+  useEffect(() => {
+    const gate = createSyncGate(async () => {
+      if (!latestRef.current.active) return;
+      onCountSyncedRef.current?.();
+      await latestRef.current.refetch();
+    });
+    syncGateRef.current = gate;
+    return () => {
+      gate.dispose();
+      syncGateRef.current = null;
+    };
+  }, [userId]);
+
+  const requestSync = useCallback((reasons: SyncReason | readonly SyncReason[]) => {
+    if (!latestRef.current.active) return;
+    syncGateRef.current?.request(reasons);
+  }, []);
+
   useEffect(() => {
     if (!active || isHidden || pauseRefetch || pollInterval === false) {
       return;
@@ -62,8 +86,7 @@ export function useUnreadCount({
       if (readDocumentHidden() || !latestRef.current.active || latestRef.current.pauseRefetch) {
         return;
       }
-      void latestRef.current.refetch();
-      onCountSyncedRef.current?.();
+      syncGateRef.current?.request("resync");
     }, pollInterval);
     return () => window.clearInterval(timer);
   }, [active, isHidden, pauseRefetch, pollInterval]);
@@ -72,8 +95,7 @@ export function useUnreadCount({
     if (!pauseRefetch && active && deferredVisibilityRefetchRef.current) {
       deferredVisibilityRefetchRef.current = false;
       if (!readDocumentHidden()) {
-        void latestRef.current.refetch();
-        onCountSyncedRef.current?.();
+        syncGateRef.current?.request("visible");
       }
     }
   }, [active, pauseRefetch]);
@@ -91,8 +113,7 @@ export function useUnreadCount({
         if (latestRef.current.pauseRefetch) {
           deferredVisibilityRefetchRef.current = true;
         } else {
-          void latestRef.current.refetch();
-          onCountSyncedRef.current?.();
+          syncGateRef.current?.request("visible");
         }
       }
     }
@@ -104,5 +125,6 @@ export function useUnreadCount({
     count: query.isDenied ? 0 : (query.data?.count ?? 0),
     isDenied: query.isDenied,
     query,
+    requestSync,
   };
 }

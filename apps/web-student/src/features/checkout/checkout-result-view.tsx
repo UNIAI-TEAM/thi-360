@@ -1,8 +1,8 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, EmptyState, formatDateTime, randomUuid, Skeleton, StatusChip, StatusPage } from "@thi360/ui";
-import { createSyncGate, useRealtimeSync, type SyncGate } from "@thi360/web-kit/realtime";
+import { createSyncGate, useRealtimeHealth, useRealtimeSync, type SyncGate } from "@thi360/web-kit/realtime";
 import { CheckCircle2, Clock, Lock, RefreshCw, TriangleAlert, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -149,13 +149,29 @@ export function CheckoutResultView({
       (!hasVnpParams || (verifyQuery.isSuccess && !isInvalidSignature && !isVerifyNotFound)),
   );
 
+  const queryClient = useQueryClient();
+  const realtimeHealth = useRealtimeHealth();
+  const orderQueryKey = useMemo(
+    () => MY_ORDER_DETAIL_QUERY_KEY(verifiedOrderCode, session?.id ?? null),
+    [session?.id, verifiedOrderCode],
+  );
+  const cachedOrderKeyRef = useRef<string | null>(null);
+  const hadCachedOrderOnMountRef = useRef(false);
+  const orderCacheIdentity = `${verifiedOrderCode}:${session?.id ?? ""}`;
+  if (cachedOrderKeyRef.current !== orderCacheIdentity) {
+    cachedOrderKeyRef.current = orderCacheIdentity;
+    hadCachedOrderOnMountRef.current = Boolean(
+      verifiedOrderCode && queryClient.getQueryData<OrderDetail>(orderQueryKey) !== undefined,
+    );
+  }
+
   const orderSource = useMemo(
     () => (verifiedOrderCode ? checkoutOrderSource(verifiedOrderCode) : null),
     [verifiedOrderCode],
   );
 
   const orderQuery = useGatedQuery(orderSource, {
-    queryKey: MY_ORDER_DETAIL_QUERY_KEY(verifiedOrderCode, session?.id ?? null),
+    queryKey: orderQueryKey,
     queryFn: () => loadOrderDetail(verifiedOrderCode),
     enabled: canLoadOrder,
     retry: false,
@@ -207,8 +223,16 @@ export function CheckoutResultView({
     refetch: refetchOrder,
   } = orderQuery;
 
+  const subscribeOrderWatch =
+    canLoadOrder &&
+    !timedOut &&
+    !isOrderNotFound &&
+    !isOrderForbidden &&
+    (order === undefined || shouldPoll);
+
   const isOrderFetchingRef = useRef(isOrderFetching);
   const shouldPollRef = useRef(shouldPoll);
+  const orderLoadedRef = useRef(order !== undefined);
   const refetchOrderRef = useRef(refetchOrder);
   const pendingSignalCatchUpRef = useRef(false);
   const syncGateRef = useRef<SyncGate | null>(null);
@@ -216,16 +240,17 @@ export function CheckoutResultView({
   useEffect(() => {
     isOrderFetchingRef.current = isOrderFetching;
     shouldPollRef.current = shouldPoll;
+    orderLoadedRef.current = order !== undefined;
     refetchOrderRef.current = refetchOrder;
-  }, [isOrderFetching, refetchOrder, shouldPoll]);
+  }, [isOrderFetching, order, refetchOrder, shouldPoll]);
 
   useEffect(() => {
     const gate = createSyncGate(
       async () => {
-        if (!shouldPollRef.current) return;
+        if (orderLoadedRef.current && !shouldPollRef.current) return;
         await refetchOrderRef.current();
       },
-      { isStopped: () => !shouldPollRef.current },
+      { isStopped: () => orderLoadedRef.current && !shouldPollRef.current },
     );
     syncGateRef.current = gate;
     return () => {
@@ -234,8 +259,14 @@ export function CheckoutResultView({
     };
   }, [verifiedOrderCode]);
 
+  useEffect(() => {
+    if (realtimeHealth.kind === "healthy" && shouldPoll && hadCachedOrderOnMountRef.current) {
+      syncGateRef.current?.attachToHealthy(true);
+    }
+  }, [realtimeHealth.kind, shouldPoll]);
+
   const handleOrderSignal = useCallback(() => {
-    if (!shouldPollRef.current) return;
+    if (orderLoadedRef.current && !shouldPollRef.current) return;
     if (isOrderFetchingRef.current) {
       pendingSignalCatchUpRef.current = true;
       return;
@@ -243,7 +274,7 @@ export function CheckoutResultView({
     syncGateRef.current?.request("signal");
   }, []);
 
-  useRealtimeSync("order.status", verifiedOrderCode || null, handleOrderSignal, shouldPoll);
+  useRealtimeSync("order.status", verifiedOrderCode || null, handleOrderSignal, subscribeOrderWatch);
 
   useEffect(() => {
     if (!shouldPoll) {

@@ -1,6 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { components } from "@thi360/api-client";
-import { effectiveInterval, useRealtimeHealth, useRealtimeSync } from "@thi360/web-kit/realtime";
+import {
+  createSyncGate,
+  effectiveInterval,
+  useRealtimeHealth,
+  useRealtimeSync,
+  type SyncGate,
+  type SyncReason,
+} from "@thi360/web-kit/realtime";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type AiBlockState, type AiOutput, displayedAiOutput, recordAiOutputView } from "@/features/ai";
 import { ApiStatusError, createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
@@ -222,6 +229,15 @@ export function useExplanations(
     healthRef.current = health;
   }, [health]);
 
+  const cachedOnMountKeyRef = useRef<string | null>(null);
+  const hadCachedDataOnMountRef = useRef(false);
+  const cacheIdentity = `${attemptId}:${locale}`;
+  if (cachedOnMountKeyRef.current !== cacheIdentity) {
+    cachedOnMountKeyRef.current = cacheIdentity;
+    hadCachedDataOnMountRef.current =
+      queryClient.getQueryData<AttemptExplanationsResponse>(queryKey) !== undefined;
+  }
+
   const query = useGatedQuery(source, {
     queryKey,
     queryFn: () => loadExplanations(attemptId),
@@ -238,16 +254,46 @@ export function useExplanations(
   const hasGenerating = Boolean(
     !query.isDenied && query.data?.items.some((entry) => entry.state.kind === "Generating"),
   );
+  const subscribeWatch =
+    enabled && Boolean(attemptId) && !query.isDenied && (query.data === undefined || hasGenerating);
+
   const refetchRef = useRef(query.refetch);
+  const hasGeneratingRef = useRef(hasGenerating);
+  const hasDataRef = useRef(query.data !== undefined);
   useEffect(() => {
     refetchRef.current = query.refetch;
-  }, [query.refetch]);
-  const syncExplanations = useCallback(() => {
-    void refetchRef.current();
+    hasGeneratingRef.current = hasGenerating;
+    hasDataRef.current = query.data !== undefined;
+  }, [hasGenerating, query.data, query.refetch]);
+
+  const syncGateRef = useRef<SyncGate | null>(null);
+  useEffect(() => {
+    const gate = createSyncGate(async () => {
+      if (hasDataRef.current && !hasGeneratingRef.current) return;
+      await refetchRef.current();
+    });
+    syncGateRef.current = gate;
+    return () => {
+      gate.dispose();
+      syncGateRef.current = null;
+    };
+  }, [attemptId, locale]);
+
+  useEffect(() => {
+    if (health.kind === "healthy" && enabled && hasGenerating && hadCachedDataOnMountRef.current) {
+      syncGateRef.current?.attachToHealthy(true);
+    }
+  }, [enabled, hasGenerating, health.kind]);
+
+  const syncExplanations = useCallback((reasons: SyncReason[]) => {
+    syncGateRef.current?.request(reasons);
+  }, []);
+  const syncFallback = useCallback(() => {
+    syncGateRef.current?.request("resync");
   }, []);
 
-  useRealtimeSync("attempt", attemptId || null, syncExplanations, enabled && hasGenerating);
-  useRealtimeFallbackRefetch(enabled && hasGenerating, syncExplanations);
+  useRealtimeSync("attempt", attemptId || null, syncExplanations, subscribeWatch);
+  useRealtimeFallbackRefetch(enabled && hasGenerating, syncFallback);
 
   const serverStateByItemId = useMemo(() => {
     const map = new Map<string, AiBlockState>();

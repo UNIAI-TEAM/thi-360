@@ -908,7 +908,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   const sessionSnapRef = useRef<EditSessionSnapshot>(INITIAL_EDIT_SESSION_SNAP);
   const loadPhaseRef = useRef<"loading" | "ready" | "not_found" | "error">("loading");
   const redirectingForAuthRef = useRef(false);
-  const unauthorizedPromiseRef = useRef<Promise<void> | null>(null);
+  const unauthorizedPromiseRef = useRef<Promise<boolean> | null>(null);
 
   useEffect(() => {
     tabRoleRef.current = tabRole;
@@ -1068,12 +1068,12 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     [attemptId, attemptSource, applyFreshServerState, denialStore, syncMapsFromQueue],
   );
 
-  const handleAttemptUnauthorized = useCallback(() => {
+  const handleAttemptUnauthorized = useCallback((): Promise<boolean> => {
     if (unauthorizedPromiseRef.current) {
       return unauthorizedPromiseRef.current;
     }
 
-    const run = (async () => {
+    const run = (async (): Promise<boolean> => {
       try {
         await resolvedDepsRef.current.refreshSessionFn();
         if (loadPhaseRef.current !== "ready") {
@@ -1084,10 +1084,11 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
             void saveQueueRef.current?.flushNow();
           }
         }
+        return false;
       } catch (refreshError) {
         const status = getErrorStatus(refreshError);
         if (status === null || status >= 500) {
-          return;
+          return false;
         }
         sessionLostRef.current = true;
         setSessionLost(true);
@@ -1098,6 +1099,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
             ? window.location.href
             : `${webUrl()}/attempts/${encodeURIComponent(attemptId)}`;
         resolvedDepsRef.current.navigateFn(buildLoginUrl(webUrl(), currentHref));
+        return true;
       } finally {
         unauthorizedPromiseRef.current = null;
       }
@@ -1997,17 +1999,36 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       choiceDeadlineReachedForIso === awaitingChoiceDeadlineIso,
   );
 
+  const rescheduleChoicePollRef = useRef<() => void>(() => {});
+
   useEffect(() => {
     if (!awaitingChoiceDeadlineIso || !hasServerClock || sessionLost) {
       return;
     }
     let pollTimeout: number | undefined;
+    let pollScheduledDelayMs: number | null = null;
     let cancelled = false;
 
-    const scheduleReload = (delayMs: number) => {
-      if (cancelled || sessionLostRef.current || pollTimeout !== undefined) return;
+    const clearPollTimeout = () => {
+      if (pollTimeout !== undefined) {
+        window.clearTimeout(pollTimeout);
+        pollTimeout = undefined;
+      }
+      pollScheduledDelayMs = null;
+    };
+
+    const scheduleReload = (delayMs: number, force = false) => {
+      if (cancelled || sessionLostRef.current) return;
+      if (pollTimeout !== undefined) {
+        if (!force && (pollScheduledDelayMs === null || delayMs >= pollScheduledDelayMs)) {
+          return;
+        }
+        clearPollTimeout();
+      }
+      pollScheduledDelayMs = delayMs;
       pollTimeout = window.setTimeout(() => {
         pollTimeout = undefined;
+        pollScheduledDelayMs = null;
         if (cancelled || sessionLostRef.current) return;
         void reloadServerStateRef.current().catch(handleBackgroundReloadError);
       }, delayMs);
@@ -2030,17 +2051,32 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       }
     };
 
+    rescheduleChoicePollRef.current = () => {
+      if (cancelled || sessionLostRef.current) return;
+      if (expiredChoiceDeadlineRef.current !== awaitingChoiceDeadlineIso) return;
+      const repeatDelay = effectiveInterval(2000, realtimeHealthRef.current);
+      scheduleReload(repeatDelay, true);
+    };
+
     const initTimer = window.setTimeout(checkChoiceDeadline, 0);
     const interval = window.setInterval(checkChoiceDeadline, 1000);
     return () => {
       cancelled = true;
+      rescheduleChoicePollRef.current = () => {};
       window.clearTimeout(initTimer);
       window.clearInterval(interval);
-      if (pollTimeout !== undefined) {
-        window.clearTimeout(pollTimeout);
-      }
+      clearPollTimeout();
     };
   }, [awaitingChoiceDeadlineIso, handleBackgroundReloadError, hasServerClock, sessionLost]);
+
+  const prevChoiceHealthKindRef = useRef(realtimeHealth.kind);
+  useEffect(() => {
+    const prevKind = prevChoiceHealthKindRef.current;
+    prevChoiceHealthKindRef.current = realtimeHealth.kind;
+    if (prevKind === "healthy" && realtimeHealth.kind !== "healthy") {
+      rescheduleChoicePollRef.current();
+    }
+  }, [realtimeHealth.kind]);
 
   const canSyncChoiceDeadline = Boolean(
     awaitingChoiceDeadlineIso && hasServerClock && choiceDeadlineReached && !sessionLost,

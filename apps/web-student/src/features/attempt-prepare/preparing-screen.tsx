@@ -1,7 +1,7 @@
 "use client";
 
 import { BrandLogo, Button, StatusPage, cn, focusRing } from "@thi360/ui";
-import { createUnauthorizedRecovery, navigateOrReload } from "@thi360/web-kit/client";
+import { navigateOrReload } from "@thi360/web-kit/client";
 import {
   effectiveInterval,
   isSessionLoss,
@@ -13,7 +13,7 @@ import { Clock, LoaderCircle, Lock, RotateCw, TriangleAlert } from "lucide-react
 import { useTranslations } from "next-intl";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ListReturnLink } from "@/components/list-return-link";
-import { clearSessionBestEffort, refreshSession } from "@/features/session/api";
+import { refreshSession } from "@/features/session/api";
 import { getErrorStatus, studentPrincipalGuard } from "@/lib/api/client";
 import { webUrl } from "@/lib/env";
 import {
@@ -59,7 +59,7 @@ export interface PreparingScreenProps {
   retryErrorMessage?: string | null;
   /** Present only while a start chain is active; GENERATION_BUSY then restarts automatically (R-3). */
   autoRetry?: AutoRetry;
-  onUnauthorized?: () => Promise<void> | void;
+  onUnauthorized?: () => Promise<boolean | void> | boolean | void;
   onForbidden?: () => void;
   refreshSessionFn?: () => Promise<void>;
   navigateFn?: (url: string) => void;
@@ -141,6 +141,7 @@ export function PreparingScreen({
   const refreshSessionRef = useRef(refreshSessionFn);
   const navigateRef = useRef(navigateFn);
   const triggerPollRef = useRef<() => void>(() => {});
+  const rescheduleFallbackRef = useRef<() => void>(() => {});
   const [stoppedPollKey, setStoppedPollKey] = useState<string | null>(null);
   const pollingActive = initialState !== "ABORTED" && stoppedPollKey !== pollKey;
 
@@ -155,23 +156,34 @@ export function PreparingScreen({
   }, [autoRetry, navigateFn, onForbidden, onReady, onUnauthorized, pollState, refreshSessionFn]);
 
   useEffect(() => {
-    const recovery = createUnauthorizedRecovery({
-      refreshSession: () => refreshSessionRef.current(),
-      clearSessionBestEffort,
-      getErrorStatus,
-      onReload: () => {
-        triggerPollRef.current();
-      },
-      onRedirectLogin: (currentHref) => {
-        setStoppedPollKey(pollKey);
-        studentPrincipalGuard.reset();
-        navigateRef.current(buildLoginUrl(webUrl(), currentHref));
-      },
-    });
     let cancelled = false;
     let sessionLost = false;
+    let refreshInFlight: Promise<boolean> | null = null;
     const restartAbort = new AbortController();
     let restartTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const recoverStandaloneUnauthorized = (): Promise<boolean> => {
+      if (refreshInFlight) return refreshInFlight;
+      refreshInFlight = (async () => {
+        try {
+          await refreshSessionRef.current();
+          return false;
+        } catch (refreshError) {
+          const status = getErrorStatus(refreshError);
+          if (status === null || status >= 500) {
+            return false;
+          }
+          studentPrincipalGuard.reset();
+          const currentHref =
+            typeof window !== "undefined" ? window.location.href : webUrl();
+          navigateRef.current(buildLoginUrl(webUrl(), currentHref));
+          return true;
+        } finally {
+          refreshInFlight = null;
+        }
+      })();
+      return refreshInFlight;
+    };
 
     const showAborted = (reason: AbortReason, shortage: AttemptShortage | null = null) => {
       setPollOutcome({ key: pollKey, status: "aborted", abortReason: reason, shortage });
@@ -274,22 +286,15 @@ export function PreparingScreen({
         if (isSessionLoss(error)) {
           const errStatus = getErrorStatus(error);
           if (errStatus === 401) {
-            let redirected = false;
+            let lost = false;
             if (onUnauthorizedRef.current) {
-              await onUnauthorizedRef.current();
+              const hadPrincipal = studentPrincipalGuard.current() !== null;
+              const outcome = await onUnauthorizedRef.current();
+              lost = outcome === true || (hadPrincipal && studentPrincipalGuard.current() === null);
             } else {
-              const prevNav = navigateRef.current;
-              navigateRef.current = (url: string) => {
-                redirected = true;
-                prevNav(url);
-              };
-              try {
-                await recovery.handleUnauthorized();
-              } finally {
-                navigateRef.current = prevNav;
-              }
+              lost = await recoverStandaloneUnauthorized();
             }
-            if (redirected) {
+            if (lost) {
               sessionLost = true;
               setStoppedPollKey(pollKey);
               clearTimeout(busyTimer);
@@ -340,15 +345,37 @@ export function PreparingScreen({
       void runPoll();
     };
 
+    rescheduleFallbackRef.current = () => {
+      if (cancelled || sessionLost || inFlight) return;
+      const elapsed = Date.now() - startedAt;
+      const baseMs =
+        elapsed >= PREPARING_BUSY_THRESHOLD_MS ? PREPARING_SLOW_POLL_MS : PREPARING_FAST_POLL_MS;
+      scheduleNext(baseMs);
+    };
+
     scheduleNext(PREPARING_FAST_POLL_MS);
 
     return () => {
       stop();
       triggerPollRef.current = () => {};
+      rescheduleFallbackRef.current = () => {};
       if (pollTimer !== undefined) clearTimeout(pollTimer);
       clearTimeout(busyTimer);
     };
   }, [attemptId, denialStore, initialAbortReason, initialAbortRetry, initialState, pollKey, source]);
+
+  const prevHealthKindRef = useRef(health.kind);
+  useEffect(() => {
+    const prevKind = prevHealthKindRef.current;
+    prevHealthKindRef.current = health.kind;
+    if (!pollingActive) return;
+    if (prevKind === "healthy" && health.kind !== "healthy") {
+      const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+      if (hidden || health.kind !== "unhealthy") {
+        rescheduleFallbackRef.current();
+      }
+    }
+  }, [health.kind, pollingActive]);
 
   const handleSignal = useCallback(() => {
     triggerPollRef.current();

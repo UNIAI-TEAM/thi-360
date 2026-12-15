@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useRealtimeSync } from "@thi360/web-kit/realtime";
+import { useRealtimeSync, type SyncReason } from "@thi360/web-kit/realtime";
 import {
   Button,
   Dialog,
@@ -114,7 +114,9 @@ function NotificationBellInner({
     () => new Map(),
   );
   const [serverUnreadEpoch, setServerUnreadEpoch] = useState(0);
+  const [serverListEpoch, setServerListEpoch] = useState(0);
   const [markAllStartedUnreadEpoch, setMarkAllStartedUnreadEpoch] = useState<number | null>(null);
+  const [markAllStartedListEpoch, setMarkAllStartedListEpoch] = useState<number | null>(null);
 
   const mountedRef = useRef(true);
   const openRef = useRef(open);
@@ -127,7 +129,6 @@ function NotificationBellInner({
   const serverUnreadEpochRef = useRef(0);
   const serverListEpochRef = useRef(0);
   const syncSeqRef = useRef(0);
-  const handlingSignalSyncRef = useRef(false);
   const needsUnreadReconcileRef = useRef(false);
   const needsListReconcileRef = useRef(false);
 
@@ -153,6 +154,9 @@ function NotificationBellInner({
       }
       if (queryKeyMatches(event.query.queryKey, listQueryKey)) {
         serverListEpochRef.current += 1;
+        if (mountedRef.current) {
+          setServerListEpoch(serverListEpochRef.current);
+        }
         if (pendingReadsRef.current.size > 0) {
           needsListReconcileRef.current = true;
         }
@@ -185,33 +189,28 @@ function NotificationBellInner({
   }, [listQueryKey, queryClient, trimExtraPages]);
 
   const handleCountSynced = useCallback(() => {
-    if (handlingSignalSyncRef.current) return;
     syncSeqRef.current += 1;
     syncListForBellState();
   }, [syncListForBellState]);
 
-  const handleRealtimeBellSync = useCallback(() => {
-    syncSeqRef.current += 1;
-    handlingSignalSyncRef.current = true;
-    void queryClient
-      .refetchQueries({ queryKey: unreadQueryKey, exact: true })
-      .finally(() => {
-        handlingSignalSyncRef.current = false;
-      });
-    syncListForBellState();
-  }, [queryClient, syncListForBellState, unreadQueryKey]);
-
-  useRealtimeSync("learner.bell", null, handleRealtimeBellSync, Boolean(userId));
-
   const hasPendingWrites = markingAll || pendingReads.size > 0;
 
-  const { count: serverCount, isDenied: unreadDenied } = useUnreadCount({
+  const { count: serverCount, isDenied: unreadDenied, requestSync } = useUnreadCount({
     userId,
     enabled: Boolean(userId),
     pauseRefetch: hasPendingWrites,
     loadUnreadCount,
     onCountSynced: handleCountSynced,
   });
+
+  const handleRealtimeBellSync = useCallback(
+    (reasons: SyncReason[]) => {
+      requestSync(reasons);
+    },
+    [requestSync],
+  );
+
+  useRealtimeSync("learner.bell", null, handleRealtimeBellSync, Boolean(userId));
 
   const pendingUnreadDelta = useMemo(() => {
     let delta = 0;
@@ -227,6 +226,10 @@ function NotificationBellInner({
     markingAll &&
     markAllStartedUnreadEpoch !== null &&
     serverUnreadEpoch === markAllStartedUnreadEpoch;
+  const hideListUnreadForMarkAll =
+    markingAll &&
+    markAllStartedListEpoch !== null &&
+    serverListEpoch === markAllStartedListEpoch;
   const count = unreadDenied
     ? 0
     : hideCountForMarkAll
@@ -302,7 +305,7 @@ function NotificationBellInner({
 
   function handleSelectNotification(item: StudentNotificationView) {
     const alreadyRead =
-      markingAllRef.current || item.readAt != null || pendingReadsRef.current.has(item.id);
+      hideListUnreadForMarkAll || item.readAt != null || pendingReadsRef.current.has(item.id);
     if (!alreadyRead) {
       cancelActiveQueriesAndTrackReconcile();
 
@@ -364,6 +367,7 @@ function NotificationBellInner({
     const startedListEpoch = serverListEpochRef.current;
     const startedSyncSeq = syncSeqRef.current;
     setMarkAllStartedUnreadEpoch(startedUnreadEpoch);
+    setMarkAllStartedListEpoch(startedListEpoch);
     cancelActiveQueriesAndTrackReconcile();
     let failed = false;
     try {
@@ -420,6 +424,7 @@ function NotificationBellInner({
         markingAllRef.current = false;
         setMarkingAll(false);
         setMarkAllStartedUnreadEpoch(null);
+        setMarkAllStartedListEpoch(null);
         reconcileIfIdle(failed, failed);
       }
     }
@@ -527,7 +532,7 @@ function NotificationBellInner({
           {!isLoading && !isError && items.length > 0 && (
             <>
               {items.map((item) => {
-                const unread = !markingAll && item.readAt == null && !pendingReads.has(item.id);
+                const unread = !hideListUnreadForMarkAll && item.readAt == null && !pendingReads.has(item.id);
                 const copy = formatNotificationCopy(item, locale, (key, values) =>
                   t(key as never, values as never),
                 );
