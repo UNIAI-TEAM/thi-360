@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -1272,5 +1273,150 @@ class ProfileScreenTest {
             .performScrollTo()
             .assertTextContains("Trần Hoàng B")
         composeRule.onNodeWithTag(ProfileTestTags.SNACKBAR).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun avatarChanged409WithInitialFetchFailureCompletesPendingRefreshAcrossFrames() {
+        val sourcePath = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002"
+        val avatarPath = "/api/v1/avatars/00000000-0000-7000-8000-000000000003"
+        val updatedAvatarPath = "/api/v1/avatars/00000000-0000-7000-8000-000000000099"
+        val pendingRefreshStarted = CountDownLatch(1)
+        val releasePendingRefresh = CountDownLatch(1)
+        val pendingRefreshFinished = CountDownLatch(1)
+        val updatedProfileJson = """
+            {
+              "username": "student.demo",
+              "fullName": "Nguyễn Minh Anh Mới",
+              "email": "student.demo@thi360.vn",
+              "emailVerified": true,
+              "phone": "0912345678",
+              "avatarAssetId": "00000000-0000-7000-8000-000000000099",
+              "avatarUrl": "$updatedAvatarPath",
+              "avatarSourceUrl": "$sourcePath",
+              "avatarFocus": { "x": 0.4, "y": 0.6 },
+              "pendingEmail": null
+            }
+        """.trimIndent()
+
+        server.respond("GET", avatarPath) { pngMockResponse() }
+        server.respond("GET", updatedAvatarPath) { pngMockResponse() }
+        server.respond("GET", sourcePath) {
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "image/png")
+                .setBody(okio.Buffer().write(createSamplePngBytes(width = 60, height = 120)))
+        }
+        server.respondSequence(
+            "GET",
+            "/api/v1/me/profile",
+            { ContractFakeServer.apiFixtureResponse(200, "me-profile-200-with-avatar-source.json") },
+            { MockResponse().setResponseCode(500) },
+            {
+                releasePendingRefresh.await(10, TimeUnit.SECONDS)
+                MockResponse()
+                    .setResponseCode(200)
+                    .addHeader("Content-Type", "application/json")
+                    .setBody(updatedProfileJson)
+            },
+        )
+        server.respondApiFixture("PUT", "/api/v1/me/avatar/focus", 409, "me-avatar-focus-409-changed.json")
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(testSignedInTokens()),
+            localeProvider = { AppLocale.VI },
+        )
+        val realGateway = OpenApiProfileGateway.fromSessionStack(stack, server.url("/"))
+        val fetchAttempt = AtomicInteger(0)
+        val gateway = object : ProfileGateway by realGateway {
+            override suspend fun fetch(): ApiResult<UserProfile> {
+                val attempt = fetchAttempt.incrementAndGet()
+                if (attempt == 3) {
+                    pendingRefreshStarted.countDown()
+                    return try {
+                        realGateway.fetch()
+                    } finally {
+                        pendingRefreshFinished.countDown()
+                    }
+                }
+                return realGateway.fetch()
+            }
+        }
+        val store = AccountProfileStore(gateway)
+
+        try {
+            composeRule.setContent {
+                vn.unicom.thi360.core.theme.Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                    ProfileScreen(
+                        dependencies = ProfileDependencies(
+                            profileStore = store,
+                            profileGateway = gateway,
+                            accountDeletionGateway = OpenApiAccountDeletionGateway.fromSessionStack(stack, server.url("/")),
+                            sessionManager = stack.sessionManager,
+                            imageLoader = coil3.SingletonImageLoader.get(androidx.test.core.app.ApplicationProvider.getApplicationContext()),
+                            apiBaseUrl = server.url("/"),
+                        ),
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+
+            composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).performClick()
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                ShadowLooper.idleMainLooper()
+                pendingRefreshStarted.count == 0L
+            }
+
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+
+            releasePendingRefresh.countDown()
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                ShadowLooper.idleMainLooper()
+                pendingRefreshFinished.count == 0L
+            }
+            composeRule.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Pending refresh after 409 AVATAR_CHANGED must update profile store with new profile",
+                "Nguyễn Minh Anh Mới",
+                store.currentProfileOrNull()?.fullName,
+            )
+            assertEquals(
+                "00000000-0000-7000-8000-000000000099",
+                store.currentProfileOrNull()?.avatarAssetId,
+            )
+            composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+            composeRule.onNodeWithTag(AvatarEditorTestTags.CHANGED_NOTICE_BANNER)
+                .performScrollTo()
+                .assertIsDisplayed()
+            composeRule.onNodeWithTag(ProfileTestTags.FULL_NAME_FIELD)
+                .performScrollTo()
+                .assertTextContains("Nguyễn Minh Anh Mới")
+        } finally {
+            releasePendingRefresh.countDown()
+        }
     }
 }
