@@ -498,11 +498,11 @@ final class AttemptEngine {
 
             if snapshot.response.state == .IN_PROGRESS {
                 state.finishedAt = nil
-                state.closed = nil
-                explicitClosedReason = nil
                 updatePositionAfterReload(snapshot.response, previous: previousPosition)
                 refreshCountdownAndPolling()
                 if wasRecoverableReadOnly {
+                    state.closed = nil
+                    explicitClosedReason = nil
                     editSession.startClaim()
                 }
                 recomputeSaveStatus()

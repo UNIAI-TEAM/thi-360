@@ -110,9 +110,14 @@ struct SupportInbox: View {
         List {
             Section {
                 Button { open(.compose(nil, nil)) } label: {
-                    Label(s("support.new"), systemImage: "square.and.pencil")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    HStack(spacing: 8) {
+                        Image(systemName: "square.and.pencil")
+                            .accessibilityHidden(true)
+                        Text(s("support.new"))
+                    }
+                    .font(.headline)
+                    .foregroundStyle(palette.onPrimaryColor)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(palette.primaryFillColor)

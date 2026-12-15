@@ -9,6 +9,7 @@ final class SessionStore {
     private(set) var state: SessionState
     private(set) var connectivityState: SessionConnectivityState = .online
     private(set) var isRetryingConnection: Bool = false
+    private(set) var accountIdentityRevision: UInt64 = 0
 
     let tokenStore: any TokenStore
     let apiClient: MobileAPIClient
@@ -29,8 +30,8 @@ final class SessionStore {
     private let principalRetryClock: any RealtimeClock
     private let skipsLaunchValidation: Bool
     private var hasTriggeredLaunchValidation = false
-    @ObservationIgnored private var sessionGeneration: UInt64 = 0
-    @ObservationIgnored private var activeSignOut: ActiveSignOut?
+    private var sessionGeneration: UInt64 = 0
+    private var activeSignOut: ActiveSignOut?
     @ObservationIgnored private var handlingMismatchEpoch: UInt64?
     @ObservationIgnored private var isRealtimeForeground = true
     @ObservationIgnored private var realtimeSessionQueueTask: Task<Void, Never>?
@@ -44,6 +45,10 @@ final class SessionStore {
 
     private var isSigningOutCurrentSession: Bool {
         activeSignOut?.generation == sessionGeneration
+    }
+
+    var isSigningOut: Bool {
+        isSigningOutCurrentSession
     }
 
     func currentSupportServices() -> SupportServices? {
@@ -368,21 +373,11 @@ final class SessionStore {
         let hadPreviousSession = state.isAuthenticated || ((try? tokenStore.read()) != nil)
         do {
             let tokens = try await apiClient.login(identifier: trimmedIdentifier, password: password)
-            sessionGeneration &+= 1
-            await closeRealtimeForAccountBoundary()
-            apiClient.principalStore.reset()
-            await apiClient.refresher.invalidate()
-            try apiClient.principalStore.atomicResetAndMutateTokens {
-                try tokenStore.write(tokens)
-            }
-            supportBinding = nil
-            if hadPreviousSession {
-                onSessionReplaced?()
-            }
-            connectivityState = .online
-            state = tokens.mustChangePassword ? .mustChangePassword : .active
-            await fetchAndPersistAccountIdIfMissing()
-            if !tokens.mustChangePassword {
+            let established = try await establishAuthenticatedSession(
+                tokens: tokens,
+                notifySessionReplaced: hadPreviousSession
+            )
+            if established && !tokens.mustChangePassword {
                 biometricManager?.presentEnablePromptIfEligible()
             }
             logger.log(.info, category: "session", message: "Mobile login succeeded")
@@ -390,12 +385,15 @@ final class SessionStore {
             let apiError = MobileApiError.classify(error)
             if apiError.statusCode == 403, apiError.apiCode == "APP_STUDENT_ONLY" {
                 sessionGeneration &+= 1
-                await closeRealtimeForAccountBoundary()
-                apiClient.principalStore.reset()
+                let clearGeneration = sessionGeneration
+                let resetEpoch = apiClient.principalStore.reset()
+                await closeRealtimeForAccountBoundary(expectedEpoch: resetEpoch)
                 await apiClient.refresher.invalidate()
+                guard !isSigningOutCurrentSession, sessionGeneration == clearGeneration else { return }
                 apiClient.principalStore.atomicResetAndMutateTokens {
                     try? tokenStore.clear()
                 }
+                accountIdentityRevision &+= 1
                 biometricManager?.clearForSessionEnd()
                 supportBinding = nil
                 connectivityState = .online
@@ -420,28 +418,21 @@ final class SessionStore {
 
         do {
             let newTokens = try await apiClient.login(identifier: trimmedIdentifier, password: password)
-            sessionGeneration &+= 1
-            await closeRealtimeForAccountBoundary()
-            apiClient.principalStore.reset()
-            await apiClient.refresher.invalidate()
-            try apiClient.principalStore.atomicResetAndMutateTokens {
-                try tokenStore.write(newTokens)
-            }
-            biometricManager?.clearForSessionEnd()
-            supportBinding = nil
-            onSessionReplaced?()
-            connectivityState = .online
-            state = newTokens.mustChangePassword ? .mustChangePassword : .active
-            await fetchAndPersistAccountIdIfMissing()
+            let established = try await establishAuthenticatedSession(
+                tokens: newTokens,
+                notifySessionReplaced: true,
+                clearBiometricOnReplace: true
+            )
 
-            if let previousRefreshToken,
+            if established,
+               let previousRefreshToken,
                !previousRefreshToken.isEmpty,
                previousRefreshToken != newTokens.refreshToken
             {
-                _ = try? await apiClient.logout(refreshToken: previousRefreshToken)
+                await revokeRefreshTokenIfSafe(previousRefreshToken, reason: .none)
             }
 
-            if !newTokens.mustChangePassword {
+            if established && !newTokens.mustChangePassword {
                 biometricManager?.presentEnablePromptIfEligible()
             }
             logger.log(.info, category: "session", message: "Lock password fallback re-authentication succeeded")
@@ -449,19 +440,22 @@ final class SessionStore {
             let apiError = MobileApiError.classify(error)
             if apiError.statusCode == 403, apiError.apiCode == "APP_STUDENT_ONLY" {
                 sessionGeneration &+= 1
-                await closeRealtimeForAccountBoundary()
-                apiClient.principalStore.reset()
+                let clearGeneration = sessionGeneration
+                let resetEpoch = apiClient.principalStore.reset()
+                await closeRealtimeForAccountBoundary(expectedEpoch: resetEpoch)
                 await apiClient.refresher.invalidate()
+                guard !isSigningOutCurrentSession, sessionGeneration == clearGeneration else { return }
                 apiClient.principalStore.atomicResetAndMutateTokens {
                     try? tokenStore.clear()
                 }
+                accountIdentityRevision &+= 1
                 biometricManager?.clearForSessionEnd()
                 supportBinding = nil
                 connectivityState = .online
                 state = .signedOut(reason: .studentOnly(username: trimmedIdentifier))
                 onSessionCleared?()
                 if let previousRefreshToken, !previousRefreshToken.isEmpty {
-                    _ = try? await apiClient.logout(refreshToken: previousRefreshToken)
+                    await revokeRefreshTokenIfSafe(previousRefreshToken, reason: .none)
                 }
                 logger.log(.info, category: "session", message: "Lock fallback rejected: APP_STUDENT_ONLY")
                 return
@@ -475,12 +469,62 @@ final class SessionStore {
         }
     }
 
+    private func establishAuthenticatedSession(
+        tokens: SessionTokens,
+        notifySessionReplaced: Bool,
+        clearBiometricOnReplace: Bool = false
+    ) async throws -> Bool {
+        sessionGeneration &+= 1
+        let establishGeneration = sessionGeneration
+        let resetEpoch = apiClient.principalStore.reset()
+        await closeRealtimeForAccountBoundary(expectedEpoch: resetEpoch)
+        await apiClient.refresher.invalidate()
+        guard !isSigningOutCurrentSession, sessionGeneration == establishGeneration else {
+            return false
+        }
+        let sessionEpoch = try apiClient.principalStore.atomicResetAndMutateTokens {
+            try tokenStore.write(tokens)
+        }
+        accountIdentityRevision &+= 1
+        if clearBiometricOnReplace {
+            biometricManager?.clearForSessionEnd()
+        }
+        supportBinding = nil
+        connectivityState = .online
+
+        // Resolve accountId and principal before exposing .active so UI/PlayerRuntime never fall back to "anonymous".
+        let needsPrincipalRetry = await fetchAndPersistAccountIdIfMissing(
+            allowPreActiveEpoch: sessionEpoch
+        )
+        guard !isSigningOutCurrentSession,
+              sessionGeneration == establishGeneration,
+              apiClient.principalStore.epoch() == sessionEpoch
+        else {
+            return false
+        }
+
+        if notifySessionReplaced {
+            onSessionReplaced?()
+        }
+        state = tokens.mustChangePassword ? .mustChangePassword : .active
+        if needsPrincipalRetry {
+            schedulePrincipalRetryIfNeeded(expectedEpoch: sessionEpoch)
+        } else {
+            await syncRealtimeSessionNow()
+        }
+        return true
+    }
+
     var currentUsername: String? {
-        (try? tokenStore.read())?.username
+        _ = state
+        _ = accountIdentityRevision
+        return (try? tokenStore.read())?.username
     }
 
     var currentAccountId: String? {
-        (try? tokenStore.read())?.accountId
+        _ = state
+        _ = accountIdentityRevision
+        return (try? tokenStore.read())?.accountId
     }
 
     var currentRefreshToken: String? {
@@ -524,25 +568,16 @@ final class SessionStore {
 
     func adoptSession(_ tokens: SessionTokens) async throws {
         let hadPreviousSession = state.isAuthenticated || ((try? tokenStore.read()) != nil)
-        sessionGeneration &+= 1
-        await closeRealtimeForAccountBoundary()
-        apiClient.principalStore.reset()
-        await apiClient.refresher.invalidate()
-        try apiClient.principalStore.atomicResetAndMutateTokens {
-            try tokenStore.write(tokens)
-        }
-        supportBinding = nil
-        if hadPreviousSession {
-            onSessionReplaced?()
-        }
-        connectivityState = .online
-        state = tokens.mustChangePassword ? .mustChangePassword : .active
-        await fetchAndPersistAccountIdIfMissing()
+        _ = try await establishAuthenticatedSession(
+            tokens: tokens,
+            notifySessionReplaced: hadPreviousSession
+        )
         logger.log(.info, category: "session", message: "Mobile session established")
     }
 
     func completeForcedPasswordChange() async throws {
         guard !isSigningOutCurrentSession else { return }
+        let startGeneration = sessionGeneration
         if let stored = try tokenStore.read() {
             let updated = SessionTokens(
                 accessToken: stored.accessToken,
@@ -555,21 +590,38 @@ final class SessionStore {
                 issuedAt: stored.issuedAt
             )
             try tokenStore.write(updated)
+            accountIdentityRevision &+= 1
         }
         connectivityState = .online
         if state == .mustChangePassword {
+            let currentEpoch = apiClient.principalStore.epoch()
+            let needsPrincipalRetry = await fetchAndPersistAccountIdIfMissing(
+                allowPreActiveEpoch: currentEpoch
+            )
+            guard !isSigningOutCurrentSession,
+                  sessionGeneration == startGeneration,
+                  apiClient.principalStore.epoch() == currentEpoch
+            else {
+                return
+            }
             state = .active
             biometricManager?.presentEnablePromptIfEligible()
-            await syncRealtimeSessionNow()
+            if needsPrincipalRetry {
+                schedulePrincipalRetryIfNeeded(expectedEpoch: currentEpoch)
+            } else {
+                await syncRealtimeSessionNow()
+            }
         }
         logger.log(.info, category: "session", message: "Forced password change completed")
     }
 
     func clearLocalSession(reason: SignedOutReason = .none) async {
         sessionGeneration &+= 1
-        await closeRealtimeForAccountBoundary()
-        apiClient.principalStore.reset()
+        let clearGeneration = sessionGeneration
+        let resetEpoch = apiClient.principalStore.reset()
+        await closeRealtimeForAccountBoundary(expectedEpoch: resetEpoch)
         await apiClient.refresher.invalidate()
+        guard !isSigningOutCurrentSession, sessionGeneration == clearGeneration else { return }
         apiClient.principalStore.atomicResetAndMutateTokens {
             try? tokenStore.clear()
         }
@@ -771,12 +823,13 @@ final class SessionStore {
         }
     }
 
-    func fetchAndPersistAccountIdIfMissing() async {
+    @discardableResult
+    func fetchAndPersistAccountIdIfMissing(allowPreActiveEpoch: UInt64? = nil) async -> Bool {
         let startGeneration = sessionGeneration
-        guard !isSigningOutCurrentSession else { return }
+        guard !isSigningOutCurrentSession else { return false }
         let initialSnapshot = try? apiClient.principalStore.atomicReadSnapshot { try tokenStore.read() }
         guard let initialSnapshot, let stored = initialSnapshot.tokens else {
-            return
+            return false
         }
         let startEpoch = initialSnapshot.epoch
         let storedAccountId = stored.accountId?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -784,30 +837,34 @@ final class SessionStore {
         let hasPrincipal = apiClient.principalStore.current()?.isEmpty == false
 
         if hasAccountId && hasPrincipal {
-            await syncRealtimeSessionNow()
-            return
+            if allowPreActiveEpoch == nil {
+                await syncRealtimeSessionNow()
+            }
+            return false
         }
 
         do {
             let (me, capturedPrincipal) = try await apiClient.meWithPrincipal()
             let trimmedId = me.id.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isSessionEligible = state.isAuthenticated || (allowPreActiveEpoch == startEpoch)
             guard !trimmedId.isEmpty,
-                  state.isAuthenticated,
+                  isSessionEligible,
                   !isSigningOutCurrentSession,
                   sessionGeneration == startGeneration,
                   apiClient.principalStore.epoch() == startEpoch
             else {
-                return
+                return false
             }
 
             if let storedAccountId, !storedAccountId.isEmpty, storedAccountId != trimmedId {
                 if let mismatchEpoch = apiClient.principalStore.resetIfEpochMatches(startEpoch) {
                     await handlePrincipalMismatch(expectedEpoch: mismatchEpoch)
                 }
-                return
+                return false
             }
 
             var hadCurrentTokens = false
+            var didPersistAccountId = false
             let updatedInEpoch = apiClient.principalStore.atomicUpdateTokensIfEpochMatches(startEpoch) {
                 guard let current = try? tokenStore.read() else { return }
                 hadCurrentTokens = true
@@ -823,8 +880,12 @@ final class SessionStore {
                     issuedAt: current.issuedAt
                 )
                 try? tokenStore.write(updated)
+                didPersistAccountId = true
             }
-            guard updatedInEpoch, hadCurrentTokens else { return }
+            guard updatedInEpoch, hadCurrentTokens else { return false }
+            if didPersistAccountId {
+                accountIdentityRevision &+= 1
+            }
 
             cancelPrincipalRetry()
             if let capturedPrincipal, !capturedPrincipal.isEmpty {
@@ -835,18 +896,21 @@ final class SessionStore {
                 serverOmittedPrincipalEpoch = startEpoch
             }
 
-            await syncRealtimeSessionNow()
+            if allowPreActiveEpoch == nil {
+                await syncRealtimeSessionNow()
+            }
+            return false
         } catch is PrincipalError {
-            return
+            return false
         } catch is CancellationError {
-            return
+            return false
         } catch {
             guard !Task.isCancelled,
                   !isSigningOutCurrentSession,
                   sessionGeneration == startGeneration,
                   apiClient.principalStore.epoch() == startEpoch
             else {
-                return
+                return false
             }
             let apiError = MobileApiError.classify(error)
             if apiError.isOfflineOrConnectivity {
@@ -857,9 +921,14 @@ final class SessionStore {
                 || apiError.statusCode == 429
                 || (apiError.statusCode.map { $0 >= 500 } == true)
             if isTransient {
-                schedulePrincipalRetryIfNeeded(expectedEpoch: startEpoch)
+                if allowPreActiveEpoch == nil {
+                    schedulePrincipalRetryIfNeeded(expectedEpoch: startEpoch)
+                } else {
+                    return true
+                }
             }
             logger.log(.info, category: "session", message: "Deferred accountId/principal fetch; will retry when online")
+            return false
         }
     }
 

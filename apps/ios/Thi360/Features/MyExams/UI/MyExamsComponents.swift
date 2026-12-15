@@ -527,6 +527,7 @@ struct MyExamCardView: View {
         switch card.state {
         case "IN_PROGRESS": .info
         case "CAN_START": .success
+        case "CHECKING": .warning
         case "EXHAUSTED": .outlined
         default: .subtle
         }

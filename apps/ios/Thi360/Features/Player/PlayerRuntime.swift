@@ -38,7 +38,8 @@ final class PlayerRuntime {
         sessionStore: SessionStore?,
         connectivity: ConnectivityMonitor?
     ) -> AttemptEngine {
-        let accountId = sessionStore?.currentAccountId ?? "anonymous"
+        let rawAccountId = sessionStore?.currentAccountId?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let accountId = (rawAccountId?.isEmpty == false) ? rawAccountId! : "anonymous"
         let resolvedConnectivity = connectivity ?? ConnectivityMonitor()
         return engineRegistry.engine(for: attemptId, accountId: accountId) { [bodyStore, fallbackStoreProvider] in
             let api: any AttemptAPIClient

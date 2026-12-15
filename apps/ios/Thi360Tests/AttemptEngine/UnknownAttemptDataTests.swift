@@ -533,4 +533,111 @@ final class UnknownAttemptDataTests: XCTestCase {
             )
         }
     }
+
+    func testReloadReceivingDelayedInProgressAfterSubmitPreservesClosedReason() async throws {
+        let clock = TestEngineClock()
+        let (_, store, dir) = try AttemptEngineTestHarness.makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (connectivity, _) = AttemptEngineTestHarness.makeConnectivity()
+
+        let server = try FakeAttemptServer(initialStateVariant: "in-progress-shared", clock: clock)
+        let engine = AttemptEngine(
+            attemptId: server.attemptId,
+            accountId: "account-A",
+            api: server.makeAttemptAPI(),
+            store: store,
+            clock: clock,
+            connectivity: connectivity
+        )
+        defer { engine.dispose() }
+
+        let claimed = await clock.waitUntil { engine.state.activeSessionId != nil }
+        XCTAssertTrue(claimed)
+
+        var staleInProgress = try AttemptFixtureCatalog.loadJSONObject(
+            operationId: Operations.getState.id,
+            status: 200,
+            variant: "in-progress-shared"
+        )
+        staleInProgress["attemptId"] = server.attemptId
+        staleInProgress["serverNow"] = FakeAttemptServer.isoString(server.currentServerNow)
+        server.enqueue(.getState, try .json(statusCode: 200, object: staleInProgress))
+
+        engine.submit()
+        let reloaded = await clock.waitUntil {
+            server.callCount(for: .submit) == 1
+                && server.callCount(for: .getState) >= 2
+                && engine.state.command == .idle
+        }
+        XCTAssertTrue(reloaded)
+        await engine.waitForIdleForTesting()
+
+        XCTAssertEqual(engine.state.session, .readOnly(.closed(.submitted)))
+        XCTAssertEqual(
+            engine.state.closed,
+            .submitted,
+            "Delayed IN_PROGRESS reload after submit must not wipe state.closed"
+        )
+    }
+
+    func testNoOpFlagCallAfterUnknownSaveResultDoesNotLeaveSaveStatusStuckInSaving() async throws {
+        let clock = TestEngineClock()
+        let (_, store, dir) = try AttemptEngineTestHarness.makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (connectivity, _) = AttemptEngineTestHarness.makeConnectivity()
+
+        let server = try FakeAttemptServer(initialStateVariant: "in-progress-per-part", clock: clock)
+        let items = server.leafItemIds(inPartIndex: 0)
+        XCTAssertGreaterThanOrEqual(items.count, 2)
+        let itemA = items[0]
+        let itemB = items[1]
+
+        let engine = AttemptEngine(
+            attemptId: server.attemptId,
+            accountId: "account-A",
+            api: server.makeAttemptAPI(),
+            store: store,
+            clock: clock,
+            connectivity: connectivity
+        )
+        defer { engine.dispose() }
+
+        let claimed = await clock.waitUntil { engine.state.activeSessionId != nil }
+        XCTAssertTrue(claimed)
+
+        server.enqueue(
+            .saveAnswers,
+            try .json(
+                statusCode: 200,
+                object: [
+                    "serverNow": FakeAttemptServer.isoString(server.currentServerNow),
+                    "results": [
+                        [
+                            "itemId": itemA,
+                            "seq": 1,
+                            "status": "FUTURE_SAVE_STATUS",
+                            "reason": NSNull()
+                        ]
+                    ]
+                ]
+            )
+        )
+
+        engine.answer(itemId: itemA, value: .singleChoice(optionId: "a"))
+        let savedOnce = await clock.waitUntil { server.callCount(for: .saveAnswers) == 1 }
+        XCTAssertTrue(savedOnce)
+        await engine.waitForIdleForTesting()
+        XCTAssertEqual(engine.state.save, .unsaved(.serverError))
+
+        // No-op flag call matching serverFlagged == false (dirtyFlag == false) must not clear unackedSeqs.
+        engine.flag(itemId: itemB, flagged: false)
+        await clock.settle(yields: 10)
+
+        XCTAssertEqual(
+            engine.state.save,
+            .unsaved(.serverError),
+            "No-op flag call must not clear unackedSeqs and leave save status stuck in .saving"
+        )
+        XCTAssertEqual(server.callCount(for: .saveAnswers), 1)
+    }
 }

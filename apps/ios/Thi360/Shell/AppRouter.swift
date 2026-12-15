@@ -41,6 +41,7 @@ final class AppRouter {
 
     let routeStateStore = RouteStateStore()
     let inboundLinkRouter = InboundLinkRouter()
+    let resumeFlowController = ResumeFlowController()
 
     @ObservationIgnored private var cachedVoluntaryPasswordVM: NewPasswordViewModel?
     @ObservationIgnored private var cachedResetPasswordVM: NewPasswordViewModel?
@@ -350,6 +351,9 @@ struct AppRootView: View {
     var pushCoordinator: PushRegistrationCoordinator? = nil
     var pushPermissionController: PushPermissionController? = nil
     var pushTapCoordinator: PushNotificationTapCoordinator? = nil
+    var appUpdateController: AppUpdateController? = nil
+    var storeLauncher: any AppStoreLaunching = AppStoreLauncher()
+    var resumeExamsFetcher: (@Sendable () async throws -> [MyExamCard])? = nil
     var legalRepository: LegalRepository = LegalRepository()
     var webBaseURL: URL = AppEnvironment.current.webBaseURL
     var paletteSet: BrandPaletteSet = .defaultThi360Green
@@ -391,11 +395,144 @@ struct AppRootView: View {
         return sessionStore.state == .locked && scenePhase != .active
     }
 
+    private var isInMainShellAttempt: Bool {
+        guard router.presentedAttempt != nil else { return false }
+        guard let sessionStore else { return true }
+        switch sessionStore.state {
+        case .active, .locked:
+            return true
+        case .signedOut, .mustChangePassword:
+            return false
+        }
+    }
+
+    private var isInAttemptScreen: Bool {
+        isInMainShellAttempt || router.resumeFlowController.isInPlayer
+    }
+
+    private var showsRequiredUpdateFlow: Bool {
+        guard let appUpdateController else { return false }
+        if router.resumeFlowController.isOpen && router.resumeFlowController.isInPlayer {
+            return true
+        }
+        if isInMainShellAttempt {
+            return false
+        }
+        return appUpdateController.state == .required
+    }
+
+    private var isRealtimeBlockedByRequiredUpdate: Bool {
+        guard let appUpdateController else { return false }
+        if isInAttemptScreen {
+            return false
+        }
+        return appUpdateController.state == .required
+    }
+
+    private var shouldRealtimeBeForeground: Bool {
+        scenePhase == .active && !isRealtimeBlockedByRequiredUpdate
+    }
+
+    private var hasBlockingPromptForRecommended: Bool {
+        if showsRequiredUpdateFlow || isInAttemptScreen || showsPrivacyShield {
+            return true
+        }
+        if router.recoveryOverlay != nil {
+            return true
+        }
+        if pushTapCoordinator?.loadFailure != nil {
+            return true
+        }
+        if resolvedBiometricManager?.isPromptingEnable == true {
+            return true
+        }
+        if pushPermissionController?.isPresentingPrime == true {
+            return true
+        }
+        if let state = sessionStore?.state {
+            switch state {
+            case .locked, .mustChangePassword, .signedOut(.studentOnly):
+                return true
+            case .active, .signedOut:
+                break
+            }
+        }
+        return false
+    }
+
+    private var showsRecommendedUpdateOverlay: Bool {
+        guard let appUpdateController else { return false }
+        return appUpdateController.shouldShowRecommended(
+            hasBlockingPrompt: hasBlockingPromptForRecommended
+        )
+    }
+
+    private var currentResumeAccountKey: String? {
+        guard let accountId = sessionStore?.currentAccountId?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !accountId.isEmpty
+        else {
+            return nil
+        }
+        return accountId
+    }
+
+    private func makeResumeExamsFetcher() -> @Sendable () async throws -> [MyExamCard] {
+        if let resumeExamsFetcher {
+            return resumeExamsFetcher
+        }
+        guard let sessionStore else {
+            return { [] }
+        }
+        let api = MyExamsAPI(apiClient: sessionStore.apiClient)
+        return {
+            let blockedBefore = await MainActor.run {
+                sessionStore.isSigningOut || sessionStore.state != .active
+            }
+            if blockedBefore {
+                throw CancellationError()
+            }
+            if await MainActor.run(body: { sessionStore.currentAccountId }) == nil {
+                await sessionStore.fetchAndPersistAccountIdIfMissing()
+            }
+            let blockedAfter = await MainActor.run {
+                sessionStore.isSigningOut || sessionStore.state != .active
+            }
+            if blockedAfter {
+                throw CancellationError()
+            }
+            return try await api.fetchMyExams()
+        }
+    }
+
+    private func syncUpdateRuntimeState() {
+        appUpdateController?.setInAttemptScreen(isInAttemptScreen)
+        router.inboundLinkRouter.setBlockedByRequiredUpdate(showsRequiredUpdateFlow)
+        if showsRequiredUpdateFlow {
+            pushTapCoordinator?.dismissFailure()
+        }
+        if !showsRequiredUpdateFlow && router.resumeFlowController.isOpen {
+            router.resumeFlowController.close(releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) })
+        }
+    }
+
     var body: some View {
         ZStack {
             rootContent
 
-            if let tapCoordinator = pushTapCoordinator, tapCoordinator.loadFailure != nil {
+            if showsRecommendedUpdateOverlay, let appUpdateController {
+                UpdateRecommendedOverlay(
+                    locale: preferences.locale,
+                    onUpdate: {
+                        storeLauncher.openAppStore()
+                    },
+                    onLater: {
+                        appUpdateController.dismissRecommended()
+                    }
+                )
+                .zIndex(85)
+            }
+
+            if !showsRequiredUpdateFlow, let tapCoordinator = pushTapCoordinator, tapCoordinator.loadFailure != nil {
                 pushTapFailureOverlay(tapCoordinator)
                     .zIndex(90)
             }
@@ -415,7 +552,28 @@ struct AppRootView: View {
         .environment(\.locale, preferences.locale.locale)
         .tint(activePalette.primaryFillColor)
         .preferredColorScheme(effectiveThemeMode.colorScheme)
+        .onAppear {
+            syncUpdateRuntimeState()
+        }
+        .onChange(of: isInAttemptScreen) { _, _ in
+            syncUpdateRuntimeState()
+        }
+        .onChange(of: showsRequiredUpdateFlow) { _, _ in
+            syncUpdateRuntimeState()
+        }
+        .onChange(of: pushTapCoordinator?.loadFailure) { _, newFailure in
+            if newFailure != nil && showsRequiredUpdateFlow {
+                pushTapCoordinator?.dismissFailure()
+            }
+        }
+        .onChange(of: isRealtimeBlockedByRequiredUpdate) { _, _ in
+            let active = shouldRealtimeBeForeground
+            Task {
+                await sessionStore?.setRealtimeForeground(active)
+            }
+        }
         .onChange(of: sessionStore?.state) { _, newState in
+            syncUpdateRuntimeState()
             guard let newState else { return }
             if newState.isAuthenticated {
                 router.signedOutRoute = .login
@@ -458,11 +616,15 @@ struct AppRootView: View {
             }
             let currentState = sessionStore?.state ?? .active
             let isBiometricPromptActive = resolvedBiometricManager?.isPromptingEnable == true
+            let realtimeActive = (newPhase == .active) && !isRealtimeBlockedByRequiredUpdate
             Task {
-                await sessionStore?.setRealtimeForeground(newPhase == .active)
+                await sessionStore?.setRealtimeForeground(realtimeActive)
                 await router.inboundLinkRouter.notifyScenePhaseChanged(newPhase, sessionState: currentState)
             }
             if newPhase == .active {
+                Task {
+                    await appUpdateController?.checkForUpdates()
+                }
                 Task {
                     await appearanceRepository?.refreshOnForegroundIfNeeded()
                     await pushPermissionController?.handleForegroundReturn(
@@ -473,6 +635,15 @@ struct AppRootView: View {
             }
         }
         .task {
+            syncUpdateRuntimeState()
+            if let appUpdateController {
+                Task {
+                    await appUpdateController.checkForUpdates()
+                }
+            }
+            if isRealtimeBlockedByRequiredUpdate {
+                await sessionStore?.setRealtimeForeground(false)
+            }
             async let appearanceTask: Void = {
                 _ = await appearanceRepository?.refreshOnLaunch()
             }()
@@ -523,7 +694,39 @@ struct AppRootView: View {
 
     @ViewBuilder
     private var standardRootContent: some View {
-        if let sessionStore, let overlay = router.recoveryOverlay {
+        if showsRequiredUpdateFlow {
+            if router.resumeFlowController.isOpen, let sessionStore {
+                ResumeFlowHostView(
+                    flowController: router.resumeFlowController,
+                    router: router,
+                    preferences: preferences,
+                    sessionStore: sessionStore,
+                    biometricManager: resolvedBiometricManager,
+                    fetchExams: makeResumeExamsFetcher(),
+                    onExitToRequired: {
+                        router.resumeFlowController.close(releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) })
+                        syncUpdateRuntimeState()
+                    }
+                )
+            } else {
+                UpdateRequiredView(
+                    locale: preferences.locale,
+                    onUpdate: { storeLauncher.openAppStore() },
+                    onResumeUnfinishedExam: {
+                        guard let sessionStore, !sessionStore.isSigningOut else { return }
+                        router.resumeFlowController.open(
+                            sessionState: sessionStore.state,
+                            accountKey: currentResumeAccountKey,
+                            sessionEpoch: sessionStore.apiClient.principalStore.epoch(),
+                            locale: preferences.locale,
+                            fetchExams: makeResumeExamsFetcher()
+                        )
+                        syncUpdateRuntimeState()
+                    },
+                    isResumeDisabled: sessionStore?.isSigningOut == true
+                )
+            }
+        } else if let sessionStore, let overlay = router.recoveryOverlay {
             recoveryOverlayView(overlay, sessionStore: sessionStore)
         } else if let sessionStore {
             switch sessionStore.state {
