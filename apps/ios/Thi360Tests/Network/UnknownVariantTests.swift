@@ -25,6 +25,74 @@ final class UnknownVariantTests: XCTestCase {
         }
     }
 
+    func testNotificationPageDecodesUnknownKindAlongsideKnownItems() throws {
+        let json = """
+        {
+          "items": [
+            {
+              "id": "notif-known-1",
+              "kind": "ANNOUNCEMENT",
+              "title": "Thông báo lịch thi",
+              "body": "Nội dung thông báo",
+              "createdAt": "2026-12-15T09:00:00Z",
+              "readAt": null
+            },
+            {
+              "id": "notif-future-2",
+              "kind": "FUTURE_NOTIFICATION_KIND",
+              "createdAt": "2026-12-15T09:05:00Z",
+              "readAt": null,
+              "extraFutureField": { "nested": 42 }
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "totalItems": 2,
+          "totalPages": 1
+        }
+        """
+
+        let page = try NotificationPage.decode(from: Data(json.utf8))
+        XCTAssertEqual(page.items.count, 2)
+        XCTAssertEqual(page.items[0].id, "notif-known-1")
+        XCTAssertEqual(page.items[1].id, "notif-future-2")
+        XCTAssertTrue(page.items[1].isUnread)
+        XCTAssertEqual(
+            NotificationFormat.body(for: page.items[1], locale: .vi),
+            "Bạn có thông báo mới. Cập nhật app để xem."
+        )
+        XCTAssertEqual(
+            NotificationFormat.body(for: page.items[1], locale: .en),
+            "You have a new notification. Update the app to view it."
+        )
+    }
+
+    func testAiBlockStateDecodesUnknownKindWithoutFailing() throws {
+        let json = #"{"kind":"FutureAiBlockState","somePayload":{"v":1}}"#
+        let state = try MobileAPIClient.makeJSONDecoder().decode(
+            AiBlockState<AiExplanationContent>.self,
+            from: Data(json.utf8)
+        )
+        XCTAssertNil(state.displayedOutput)
+        XCTAssertFalse(state.isGenerating)
+    }
+
+    func testAttemptQuestionBodyAndAnswerValueDecodeUnknownTypesWithoutFailing() throws {
+        let bodyJson = #"{"type":"AUDIO_RECORDING","prompt":"Speak now"}"#
+        let decodedBody = try MobileAPIClient.makeJSONDecoder().decode(
+            AttemptQuestionBodyValue.self,
+            from: Data(bodyJson.utf8)
+        )
+        XCTAssertThrowsError(try JSONEncoder().encode(decodedBody))
+
+        let answerJson = #"{"type":"AUDIO_RECORDING","blobId":"blob-1"}"#
+        let decodedAnswer = try MobileAPIClient.makeJSONDecoder().decode(
+            AnswerValue.self,
+            from: Data(answerJson.utf8)
+        )
+        XCTAssertThrowsError(try JSONEncoder().encode(decodedAnswer))
+    }
+
     static func mutatingJSONObject(
         _ data: Data,
         mutate: (inout [String: Any]) -> Void

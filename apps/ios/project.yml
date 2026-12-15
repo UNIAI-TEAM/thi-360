@@ -7,7 +7,6 @@ options:
   defaultConfig: DevDebug
   groupSortPosition: top
   createIntermediateGroups: true
-  preGenCommand: node tools/generate-wire-enums.mjs
 
 configs:
   DevDebug: debug
