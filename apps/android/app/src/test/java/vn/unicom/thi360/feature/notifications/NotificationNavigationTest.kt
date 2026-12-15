@@ -11,10 +11,14 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import java.time.OffsetDateTime
 import java.util.UUID
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.mockwebserver.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -29,6 +33,8 @@ import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.network.generated.model.PageResponseStudentNotificationView
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.PRINCIPAL_HEADER_NAME
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
@@ -37,6 +43,7 @@ import vn.unicom.thi360.feature.result.ResultTestFixtures
 import vn.unicom.thi360.feature.result.ResultTestTags
 import vn.unicom.thi360.shell.AppRoot
 import vn.unicom.thi360.shell.Destination
+import vn.unicom.thi360.shell.ShellTestTags
 import vn.unicom.thi360.shell.routes.AppRoute
 import vn.unicom.thi360.testing.ContractFakeServer
 
@@ -281,5 +288,116 @@ class NotificationNavigationTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(1, server.requestCount("POST", "/api/v1/me/notifications/${ann.id}/read"))
+    }
+
+    @Test
+    fun returningToMyExamsFromNotificationsAndOtherTabResumesBellPollingAndSse() {
+        val principal = "principal-bell-return"
+        val unreadCount = AtomicLong(2L)
+        val sseOpens = AtomicInteger(0)
+        val sseBody = buildString {
+            append("event: ready\ndata: {}\n\n")
+            repeat(40) { append("event: ping\ndata: {}\n\n") }
+        }
+        val emptyPageJson = ResultTestFixtures.json.encodeToString(
+            PageResponseStudentNotificationView.serializer(),
+            PageResponseStudentNotificationView(emptyList(), 0, 20, 0L, 0),
+        )
+
+        server.respondJson("GET", "/api/v1/me/exams", 200, MyExamsTestFixtures.encodeResponse(emptyList()))
+        server.respondDynamic("GET", "/api/v1/me/notifications/unread-count") {
+            ContractFakeServer.jsonResponse(200, """{"count":${unreadCount.get()}}""")
+        }
+        server.respondJson("GET", "/api/v1/me/notifications", 200, emptyPageJson)
+        server.respond("GET", "/api/v1/me/events") {
+            sseOpens.incrementAndGet()
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                .setBody(sseBody)
+                .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access", "refresh", 300, 604800, false, "hv01", ContractFakeServer.DEFAULT_ME_ACCOUNT_ID),
+            ),
+            localeProvider = { AppLocale.VI },
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+        AppSessionContainer.setTestStack(app, stack)
+        val activityOwner = Any()
+        AppSessionContainer.onActivityAttached(activityOwner, stack.realtimeHub)
+        AppSessionContainer.onActivityStarted(activityOwner, stack.realtimeHub)
+
+        try {
+            composeRule.setContent {
+                val navController = rememberNavController()
+                AppRoot(
+                    preferences = AppPreferences(locale = AppLocale.VI),
+                    onSelectLocale = {},
+                    onSelectThemeMode = {},
+                    navController = navController,
+                    sessionManager = stack.sessionManager,
+                    validateOnLaunch = false,
+                )
+            }
+
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasTestTag(NotificationTestTags.BELL_BADGE))
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    stack.realtimeHub.health.value is Health.Healthy
+            }
+            composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("2")
+
+            composeRule.onNodeWithTag(NotificationTestTags.BELL_BUTTON).performClick()
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasTestTag(NotificationTestTags.BACK_BUTTON))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            unreadCount.set(5L)
+            val unreadGetsBeforeReturn = server.requestCount("GET", "/api/v1/me/notifications/unread-count")
+            composeRule.onNodeWithTag(NotificationTestTags.BACK_BUTTON).performClick()
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasTestTag(NotificationTestTags.BELL_BUTTON))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitUntil(5_000L) {
+                server.requestCount("GET", "/api/v1/me/notifications/unread-count") > unreadGetsBeforeReturn &&
+                    stack.realtimeHub.health.value is Health.Healthy
+            }
+            composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("5")
+
+            unreadCount.set(6L)
+            stack.realtimeHub.notifyPush()
+            composeRule.waitUntil(5_000L) {
+                runCatching {
+                    composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("6")
+                    true
+                }.getOrDefault(false)
+            }
+
+            composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Account)).performClick()
+            composeRule.waitForIdle()
+
+            unreadCount.set(8L)
+            val unreadGetsBeforeTabReturn = server.requestCount("GET", "/api/v1/me/notifications/unread-count")
+            composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
+            composeRule.waitUntil(5_000L) {
+                server.requestCount("GET", "/api/v1/me/notifications/unread-count") > unreadGetsBeforeTabReturn &&
+                    stack.realtimeHub.health.value is Health.Healthy
+            }
+            composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("8")
+            assertTrue(sseOpens.get() >= 2)
+        } finally {
+            AppSessionContainer.onActivityDetached(activityOwner, notifyBackground = true)
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
     }
 }
