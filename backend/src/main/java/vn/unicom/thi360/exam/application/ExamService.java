@@ -294,7 +294,7 @@ public class ExamService {
                         + " e.max_score, e.check_status, e.check_issue_count, e.checked_at,"
                         + " e.updated_at, e.updated_by, e.part_code, e.part_codes, s.code AS subject_code,"
                         + " e.timing, e.reference_max, e.practice_scoring, e.revision,"
-                        + " k.code AS kind_code,"
+                        + " e.kind_item_id, k.code AS kind_code,"
                         + " k.name_vi AS kind_vi, k.name_en AS kind_en" + base + orderBy
                         + " LIMIT ? OFFSET ?",
                 dataParams.toArray());
@@ -303,11 +303,13 @@ public class ExamService {
         List<UUID> rowIds = rows.stream().map(r -> (UUID) r.get("id")).toList();
         Map<UUID, String> checkStatuses = checkValidity.statuses(rowIds);
         Map<UUID, ExamDeleteBlockReason> deleteBlockReasons = deletionPolicy.blockReasons(rowIds);
+        Map<UUID, ExamBlockRefProjector.ExamListSummary> listSummaries = summarizeListRows(rows, rowIds);
         boolean english = isEnglish();
         List<ExamSummaryResponse> items = rows.stream()
                 .map(r -> {
                     UUID id = (UUID) r.get("id");
-                    return toSummary(r, people, english, checkStatuses.get(id), deleteBlockReasons.get(id));
+                    return toSummary(r, people, english, checkStatuses.get(id), deleteBlockReasons.get(id),
+                            listSummaries.get(id));
                 })
                 .toList();
         int totalPages = total == null || total == 0 ? 0
@@ -369,8 +371,84 @@ public class ExamService {
         return partCode == null ? List.of() : List.of(partCode);
     }
 
+    private Map<UUID, ExamBlockRefProjector.ExamListSummary> summarizeListRows(
+            List<Map<String, Object>> rows, List<UUID> rowIds) {
+        if (rowIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, List<ExamPart>> partsByExam = loadWorkingParts(rowIds);
+        boolean needsSubjects = false;
+        boolean needsCombinations = false;
+        for (List<ExamPart> parts : partsByExam.values()) {
+            for (ExamPart part : parts) {
+                if (part == null) {
+                    continue;
+                }
+                if (part.codeSource() != null) {
+                    needsCombinations = true;
+                }
+                if (part.participation() != null
+                        && part.participation().mode() == vn.unicom.thi360.exam.domain.ParticipationMode.CHOICE) {
+                    for (ExamPartOption option : part.options()) {
+                        if (option != null && option.kind() == OptionKind.SUBJECT) {
+                            needsSubjects = true;
+                        }
+                    }
+                }
+            }
+        }
+        Map<String, CatalogItemView> subjectsByCode = new LinkedHashMap<>();
+        if (needsSubjects) {
+            for (CatalogItemView item : catalogLookup.listGroupItems(SUBJECT_GROUP)) {
+                if (item.code() != null && !item.code().isBlank()) {
+                    subjectsByCode.putIfAbsent(item.code().trim().toUpperCase(Locale.ROOT), item);
+                }
+            }
+        }
+        Map<UUID, List<CatalogCombinationView>> combinationsByKind = new LinkedHashMap<>();
+        if (needsCombinations) {
+            for (CatalogCombinationView combo : catalogLookup.listCurrentCombinations("SUBJECT_COMBINATION")) {
+                if (combo.examItemId() != null) {
+                    combinationsByKind.computeIfAbsent(combo.examItemId(), ignored -> new ArrayList<>()).add(combo);
+                }
+            }
+        }
+        Map<UUID, ExamBlockRefProjector.ExamListSummary> result = new LinkedHashMap<>(rows.size() * 2);
+        for (Map<String, Object> r : rows) {
+            UUID id = (UUID) r.get("id");
+            UUID kindItemId = (UUID) r.get("kind_item_id");
+            String timing = (String) r.get("timing");
+            Integer durationMinutes = (Integer) r.get("duration_minutes");
+            result.put(id, blockRefProjector.summarizeForList(
+                    timing,
+                    durationMinutes,
+                    partsByExam.getOrDefault(id, List.of()),
+                    subjectsByCode,
+                    kindItemId == null ? List.of() : combinationsByKind.getOrDefault(kindItemId, List.of())));
+        }
+        return result;
+    }
+
+    private Map<UUID, List<ExamPart>> loadWorkingParts(List<UUID> examIds) {
+        UUID[] idArray = examIds.toArray(UUID[]::new);
+        Map<UUID, List<ExamPart>> partsByExam = new LinkedHashMap<>(examIds.size() * 2);
+        ExamStructureCodec codec = codec();
+        jdbcTemplate.query(
+                "SELECT exam_id, parts::text AS parts FROM exam.exam_structure WHERE exam_id = ANY(?)",
+                ps -> ps.setArray(1, ps.getConnection().createArrayOf("uuid", idArray)),
+                rs -> {
+                    UUID examId = rs.getObject("exam_id", UUID.class);
+                    String json = rs.getString("parts");
+                    if (examId != null && json != null && !json.isBlank()) {
+                        partsByExam.put(examId, codec.read(json).parts());
+                    }
+                });
+        return partsByExam;
+    }
+
     private ExamSummaryResponse toSummary(Map<String, Object> r, Map<UUID, PersonRef> people,
-            boolean english, String checkStatus, ExamDeleteBlockReason deleteBlockReason) {
+            boolean english, String checkStatus, ExamDeleteBlockReason deleteBlockReason,
+            ExamBlockRefProjector.ExamListSummary listSummary) {
         String kindName = english && r.get("kind_en") != null && !((String) r.get("kind_en")).isBlank()
                 ? (String) r.get("kind_en") : (String) r.get("kind_vi");
         UUID updatedBy = (UUID) r.get("updated_by");
@@ -405,8 +483,8 @@ public class ExamService {
                 ((Number) r.get("revision")).longValue(),
                 deleteBlockReason == null,
                 deleteBlockReason == null ? null : deleteBlockReason.code(),
-                null,
-                List.of());
+                listSummary == null ? null : listSummary.totalDurationMinutes(),
+                listSummary == null ? List.of() : listSummary.choiceParts());
     }
 
     private static Instant toInstant(Object value) {
