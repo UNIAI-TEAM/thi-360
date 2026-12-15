@@ -359,6 +359,78 @@ async function waitForEventsStreamConnected(page: Page): Promise<void> {
   );
 }
 
+function waitForQueueTableResponse(page: Page) {
+  return page.waitForResponse(
+    (res) => {
+      const u = new URL(res.url());
+      return (
+        u.pathname === "/api/v1/admin/support/tickets/search" &&
+        u.searchParams.get("size") !== "1" &&
+        res.status() === 200
+      );
+    },
+    { timeout: 15_000 },
+  );
+}
+
+async function readTrailingCount(locator: ReturnType<Page["getByRole"]>): Promise<number> {
+  const text = (await locator.textContent()) ?? "";
+  const match = text.match(/(\d[\d.]*)\s*$/);
+  return match?.[1] ? Number(match[1].replace(/\./g, "")) : -1;
+}
+
+async function cleanupDuplicateOrderBestEffort(orderCode: string): Promise<void> {
+  const { api, headers } = await adminApi();
+  try {
+    const orderRes = await api.get(`${ADMIN_URL}/api/v1/admin/orders/${encodeURIComponent(orderCode)}`);
+    if (!orderRes.ok()) return;
+    const order = (await orderRes.json()) as {
+      payments?: Array<{
+        id: string;
+        state: string;
+        duplicate: boolean;
+        refundableAmountVnd: number;
+      }>;
+    };
+    const excess = (order.payments ?? []).find(
+      (p) => p.duplicate && p.state === "SUCCEEDED" && p.refundableAmountVnd > 0,
+    );
+    if (!excess) return;
+
+    const decisionRes = await api.post(
+      `${ADMIN_URL}/api/v1/admin/orders/${encodeURIComponent(orderCode)}/payments/${excess.id}/refund-decisions`,
+      {
+        headers,
+        data: {
+          sourceCaseId: excess.id,
+          amountVnd: excess.refundableAmountVnd,
+          reason: "Dọn khoản thu thừa sau ca kiểm thử E2E",
+        },
+      },
+    );
+    if (!decisionRes.ok()) return;
+    const decision = (await decisionRes.json()) as { id?: string };
+    if (!decision.id) return;
+
+    await api.post(
+      `${ADMIN_URL}/api/v1/admin/orders/${encodeURIComponent(orderCode)}/payments/${excess.id}/refunds`,
+      {
+        headers: { ...headers, "idempotency-key": crypto.randomUUID() },
+        data: {
+          amountVnd: excess.refundableAmountVnd,
+          kind: "API",
+          reason: "Dọn khoản thu thừa sau ca kiểm thử E2E",
+          decisionId: decision.id,
+        },
+      },
+    );
+  } catch {
+    // Cleanup best-effort so test teardown never masks a real assertion failure.
+  } finally {
+    await api.dispose();
+  }
+}
+
 async function resetTestClock(api: APIRequestContext): Promise<void> {
   await api.post(CLOCK_URL, { data: { reset: true } }).catch(() => {});
 }
@@ -371,6 +443,7 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
     test.setTimeout(150_000);
     const createdStaff: StaffUser[] = [];
     const extraContexts: BrowserContext[] = [];
+    let duplicateOrderCode: string | undefined;
 
     try {
       // 1) Dựng nhân viên mỗi nhóm một quyền theo Test data PLAN-S §T9.
@@ -381,7 +454,7 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
       const ordersStaff = await createStaffWithPermissions(["ORDER.VIEW"]);
       createdStaff.push(ordersStaff);
 
-      // Nhân viên chỉ có SUPPORT.VIEW: vào được /support, bị chặn ở /audit.
+      // Nhân viên chỉ có SUPPORT.VIEW: vào được /support, bị chặn ở /audit (chờ thẻ từ chối hiện rồi mới kiểm bảng không có).
       const supportCtx = await browser.newContext();
       extraContexts.push(supportCtx);
       await loginCredentials(supportCtx, supportStaff.username, supportStaff.password);
@@ -391,9 +464,13 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
         timeout: 15_000,
       });
       await supportPage.goto(`${ADMIN_URL}/audit`);
+      await expect(supportPage.locator(NON_ANNOUNCER_ALERTS)).toContainText(
+        "Không thể xem dữ liệu với quyền hiện tại.",
+        { timeout: 15_000 },
+      );
       await expect(supportPage.getByRole("table", { name: "Nhật ký" })).toHaveCount(0);
 
-      // Nhân viên chỉ có AUDIT.VIEW: vào được /audit, không thấy bảng hàng chờ /support.
+      // Nhân viên chỉ có AUDIT.VIEW: vào được /audit, bị từ chối ở /support (chờ thông báo từ chối hiện trước).
       const auditCtx = await browser.newContext();
       extraContexts.push(auditCtx);
       await loginCredentials(auditCtx, auditStaff.username, auditStaff.password);
@@ -403,37 +480,73 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
         timeout: 15_000,
       });
       await auditPage.goto(`${ADMIN_URL}/support`);
+      await expect(
+        auditPage.getByText("Không còn quyền đọc hoặc hồ sơ không tồn tại."),
+      ).toBeVisible({ timeout: 15_000 });
       await expect(auditPage.getByRole("heading", { name: "Hàng chờ hỗ trợ" })).toHaveCount(0);
 
-      // Nhân viên chỉ có ORDER.VIEW: thấy tổng quan vận hành phần đơn hàng, không có lọc chấm tự luận.
+      // Nhân viên chỉ có ORDER.VIEW: chờ tải xong dữ liệu phần đơn rồi mới khẳng định không có mục chấm tự luận.
       const ordersCtx = await browser.newContext();
       extraContexts.push(ordersCtx);
       await loginCredentials(ordersCtx, ordersStaff.username, ordersStaff.password);
       const ordersPage = await ordersCtx.newPage();
+      const ordersAttentionLoaded = ordersPage.waitForResponse(
+        (res) =>
+          new URL(res.url()).pathname === "/api/v1/admin/orders/attention" && res.status() === 200,
+        { timeout: 15_000 },
+      );
       await ordersPage.goto(ADMIN_URL);
+      await ordersAttentionLoaded;
       await expect(ordersPage.getByRole("heading", { name: "Tổng quan vận hành" })).toBeVisible({
         timeout: 15_000,
       });
       await expect(ordersPage.getByRole("region", { name: "Việc cần xử lý" })).toBeVisible();
       await expect(ordersPage.getByRole("link", { name: /Câu tự luận chờ chấm/ })).toHaveCount(0);
 
-      // 2) Platform admin mở được mọi màn vận hành không bị chặn quyền.
+      // 2) Platform admin mở được mọi màn vận hành: chờ đúng mốc đã tải của từng màn trước khi khẳng định không bị chặn.
       await loginAdmin(page.context(), "vi");
-      for (const path of ["/", "/support", "/support/incidents", "/audit"]) {
-        await page.goto(`${ADMIN_URL}${path}`);
+      const platformRoutes: Array<{ path: string; ready: () => Promise<void> }> = [
+        {
+          path: "/",
+          ready: () =>
+            expect(page.getByRole("heading", { name: "Tổng quan vận hành" })).toBeVisible({
+              timeout: 15_000,
+            }),
+        },
+        {
+          path: "/support",
+          ready: () =>
+            expect(page.getByRole("heading", { name: "Hàng chờ hỗ trợ" })).toBeVisible({
+              timeout: 15_000,
+            }),
+        },
+        {
+          path: "/support/incidents",
+          ready: () =>
+            expect(page.getByRole("heading", { name: "Sự cố" })).toBeVisible({
+              timeout: 15_000,
+            }),
+        },
+        {
+          path: "/audit",
+          ready: () =>
+            expect(page.getByRole("table", { name: "Nhật ký" })).toBeVisible({
+              timeout: 15_000,
+            }),
+        },
+      ];
+      for (const route of platformRoutes) {
+        await page.goto(`${ADMIN_URL}${route.path}`);
+        await route.ready();
         await expect(
           page.getByRole("heading", { name: "Bạn không có quyền vào trang này" }),
         ).toHaveCount(0);
+        await expect(page.locator(NON_ANNOUNCER_ALERTS)).toHaveCount(0);
       }
 
       // 3) Hàng chờ hỗ trợ: phiếu mới tạo qua API hiện <= 8s mà không cần reload.
       const streamReady = waitForEventsStreamConnected(page);
-      const initialQueueLoad = page.waitForResponse(
-        (res) =>
-          new URL(res.url()).pathname === "/api/v1/admin/support/tickets/search" &&
-          res.status() === 200,
-        { timeout: 15_000 },
-      );
+      const initialQueueLoad = waitForQueueTableResponse(page);
       await page.goto(`${ADMIN_URL}/support?state=NEW`);
       await Promise.all([streamReady, initialQueueLoad]);
 
@@ -461,6 +574,7 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
 
       // 5) Dashboard <= 18s: dùng thao tác ghi thật phát ops.queues và kiểm giao diện đổi.
       const { orderCode, duplicateIpnUrl } = await prepareDuplicateIpnOrder(browser);
+      duplicateOrderCode = orderCode;
 
       const initialAttention = page.waitForResponse(
         (res) =>
@@ -507,16 +621,31 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
         await ipnCtx.dispose();
       }
 
-      // Kiểm giao diện Dashboard tự cập nhật <= 18s (không reload): cả bộ đếm lẫn dòng đơn mới.
-      const expectedDupCount = new Intl.NumberFormat("vi-VN").format(beforeDupCount + 1);
+      // Kiểm giao diện Dashboard tự cập nhật <= 18s (không reload): bóc đúng số cuối thẻ, không khớp nhầm tuổi chờ.
       const queueRegion = page.getByRole("region", { name: "Việc cần xử lý" });
-      await expect(
-        queueRegion.getByRole("link", { name: /Thanh toán dư chưa hoàn/ }),
-      ).toContainText(expectedDupCount, { timeout: 18_000 });
-      await expect(casesRegion.getByRole("link", { name: orderCode })).toBeVisible({
-        timeout: 18_000,
-      });
+      const dupQueueLink = queueRegion.getByRole("link", { name: /Thanh toán dư chưa hoàn/ });
+      await expect(dupQueueLink).toBeVisible({ timeout: 18_000 });
+      await expect
+        .poll(() => readTrailingCount(dupQueueLink), { timeout: 18_000 })
+        .toBe(beforeDupCount + 1);
+
+      if (beforeDupCount < 5) {
+        await expect(casesRegion.getByRole("link", { name: orderCode })).toBeVisible({
+          timeout: 18_000,
+        });
+      } else {
+        const lastPage = Math.floor(beforeDupCount / 5) + 1;
+        const pageButton = casesRegion.getByRole("button", { name: `Trang ${lastPage}` });
+        await expect(pageButton).toBeVisible({ timeout: 18_000 });
+        await pageButton.click();
+        await expect(casesRegion.getByRole("link", { name: orderCode })).toBeVisible({
+          timeout: 15_000,
+        });
+      }
     } finally {
+      if (duplicateOrderCode) {
+        await cleanupDuplicateOrderBestEffort(duplicateOrderCode);
+      }
       for (const ctx of extraContexts) {
         await ctx.close().catch(() => {});
       }
@@ -531,14 +660,14 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
     await loginAdmin(page.context(), "vi");
 
     const streamReady = waitForEventsStreamConnected(page);
-    const initialQueueLoad = page.waitForResponse(
-      (res) =>
-        new URL(res.url()).pathname === "/api/v1/admin/support/tickets/search" &&
-        res.status() === 200,
-      { timeout: 15_000 },
-    );
+    const initialQueueLoad = waitForQueueTableResponse(page);
     await page.goto(`${ADMIN_URL}/support?state=NEW`);
     await Promise.all([streamReady, initialQueueLoad]);
+    await expect(page.getByRole("heading", { name: "Hàng chờ hỗ trợ" })).toBeVisible({
+      timeout: 15_000,
+    });
+    // Đợi khung ready chuyển hub sang trạng thái khỏe (chu kỳ lưới 60s thay vì poll 4s).
+    await page.waitForTimeout(1_500);
 
     const testApi = await playwrightRequest.newContext();
     try {
@@ -551,6 +680,10 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
         "rt-drop",
         `Phiếu rơi tín hiệu ${Date.now().toString(36)}`,
       );
+
+      // Quá mốc poll dự phòng 4s mà phiếu vẫn chưa hiện: chứng minh kênh SSE khỏe và drop thực sự chặn tín hiệu.
+      await page.waitForTimeout(5_500);
+      await expect(page.locator(`#ticket-${droppedTicket.ticketId}`)).toHaveCount(0);
 
       // Dù tín hiệu bị bỏ rơi khi kênh vẫn khỏe, lưới an toàn 60s + GET kéo phiếu mới về.
       await expect(page.locator(`#ticket-${droppedTicket.ticketId}`)).toBeVisible({
@@ -655,14 +788,7 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
       const unknownQueueLink = queueRegion.getByRole("link", { name: /Giao dịch treo quá 24 giờ/ });
       await expect(unknownQueueLink).toBeVisible({ timeout: 75_000 });
       await expect
-        .poll(
-          async () => {
-            const text = (await unknownQueueLink.textContent()) ?? "";
-            const match = text.match(/(\d[\d.]*)\s*$/);
-            return match?.[1] ? Number(match[1].replace(/\./g, "")) : 0;
-          },
-          { timeout: 75_000 },
-        )
+        .poll(() => readTrailingCount(unknownQueueLink), { timeout: 75_000 })
         .toBeGreaterThanOrEqual(beforeUnknownCount + 1);
       await expect(casesRegion.getByRole("link", { name: unknownOrderCode })).toBeVisible({
         timeout: 75_000,
@@ -687,8 +813,12 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
 
     await page.route("**/api/v1/admin/events", (route) => route.abort("failed"));
 
+    const initialQueueLoad = waitForQueueTableResponse(page);
     await page.goto(`${ADMIN_URL}/support?state=NEW`);
-    await expect(page.getByRole("heading", { name: "Hàng chờ hỗ trợ" })).toBeVisible();
+    await initialQueueLoad;
+    await expect(page.getByRole("heading", { name: "Hàng chờ hỗ trợ" })).toBeVisible({
+      timeout: 15_000,
+    });
 
     // Không có banner/toast lỗi kết nối SSE nào hiện ra trên giao diện (loại trừ #__next-route-announcer__).
     await expect(page.locator(NON_ANNOUNCER_ALERTS)).toHaveCount(0);
