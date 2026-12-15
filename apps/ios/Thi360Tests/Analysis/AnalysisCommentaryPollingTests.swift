@@ -52,11 +52,11 @@ final class AnalysisCommentaryPollingTests: XCTestCase {
         func recordOutputView(outputId: String) async throws {}
     }
 
-    private func makePayload(_ state: AiBlockState<AnalysisCommentaryContent>) -> AnalysisCommentaryPayload {
+    nonisolated private static func makePayload(_ state: AiBlockState<AnalysisCommentaryContent>) -> AnalysisCommentaryPayload {
         AnalysisCommentaryPayload(fingerprint: "fp-1", locale: "vi", state: state)
     }
 
-    private func makeReadyContent(_ summary: String) -> AiOutput<AnalysisCommentaryContent> {
+    nonisolated private static func makeReadyContent(_ summary: String) -> AiOutput<AnalysisCommentaryContent> {
         AiOutput(
             id: "out-1",
             createdAt: Date(),
@@ -89,9 +89,9 @@ final class AnalysisCommentaryPollingTests: XCTestCase {
             let api = StubAnalysisAPI(model: model) { call in
                 // Call 1 = initial load (t=0), calls 2..5 = 60,120,180,240s, call 6 = 300s makeup.
                 if call >= 6 {
-                    return self.makePayload(.ready(output: self.makeReadyContent("Nhận xét đã xong")))
+                    return Self.makePayload(.ready(output: Self.makeReadyContent("Nhận xét đã xong")))
                 }
-                return self.makePayload(.generating(previous: nil))
+                return Self.makePayload(.generating(previous: nil))
             }
             let vm = AnalysisViewModel(
                 api: api,
@@ -126,7 +126,7 @@ final class AnalysisCommentaryPollingTests: XCTestCase {
         do {
             let pollClock = FakeRealtimeClock()
             let api = StubAnalysisAPI(model: model) { _ in
-                self.makePayload(.generating(previous: nil))
+                Self.makePayload(.generating(previous: nil))
             }
             let vm = AnalysisViewModel(
                 api: api,
@@ -172,9 +172,9 @@ final class AnalysisCommentaryPollingTests: XCTestCase {
         let pollClock = FakeRealtimeClock()
         let api = StubAnalysisAPI(model: model) { call in
             if call == 1 {
-                return self.makePayload(.generating(previous: nil))
+                return Self.makePayload(.generating(previous: nil))
             }
-            return self.makePayload(.ready(output: self.makeReadyContent("Hoàn tất từ tín hiệu")))
+            return Self.makePayload(.ready(output: Self.makeReadyContent("Hoàn tất từ tín hiệu")))
         }
         let vm = AnalysisViewModel(api: api, pollInterval: .seconds(2), realtimeHub: hub, pollClock: pollClock)
         await vm.loadNow()
@@ -196,7 +196,7 @@ final class AnalysisCommentaryPollingTests: XCTestCase {
         let errClock = FakeRealtimeClock()
         let errApi = StubAnalysisAPI(model: model) { call in
             if call == 1 {
-                return self.makePayload(.generating(previous: nil))
+                return Self.makePayload(.generating(previous: nil))
             }
             throw URLError(.timedOut)
         }
