@@ -250,6 +250,57 @@ class AvatarEditorViewModelTest {
     }
 
     @Test
+    fun server409ChangedWhenAvatarRemovedOrSourceMissingMatchesProfileState() = runTest {
+        val initial = sampleProfile()
+        val deletedProfile = initial.copy(
+            avatarAssetId = null,
+            avatarUrl = null,
+            avatarSourceUrl = null,
+            avatarFocus = null,
+        )
+        val removedGateway = FakeEditorGateway(
+            fetchHandler = { ApiResult.Success(deletedProfile) },
+            updateFocusHandler = { _, _ -> AvatarFocusUpdateResult.Changed },
+        )
+        val removedVm = AvatarEditorViewModel(initial, removedGateway)
+        removedVm.save()
+        assertEquals(
+            SaveState.Changed(deletedProfile, ChangedReason.AvatarRemovedElsewhere),
+            removedVm.saveState.value,
+        )
+
+        val missingSourceProfile = initial.copy(avatarSourceUrl = null, avatarFocus = null)
+        val missingSourceGateway = FakeEditorGateway(
+            fetchHandler = { ApiResult.Success(missingSourceProfile) },
+            updateFocusHandler = { _, _ -> AvatarFocusUpdateResult.Changed },
+        )
+        val missingSourceVm = AvatarEditorViewModel(initial, missingSourceGateway)
+        missingSourceVm.save()
+        assertEquals(
+            SaveState.SourceMissing(missingSourceProfile),
+            missingSourceVm.saveState.value,
+        )
+    }
+
+    @Test
+    fun networkLossDoesNotReportSavedForAdjacentThousandthFocus() = runTest {
+        val initial = sampleProfile(focus = AvatarFocus(0.0, 0.5))
+        val gateway = FakeEditorGateway(
+            fetchHandler = { ApiResult.Success(initial) },
+            updateFocusHandler = { _, _ -> AvatarFocusUpdateResult.Unknown },
+        )
+        val vm = AvatarEditorViewModel(initial, gateway)
+        vm.setFocusForEdit(AvatarFocus(0.001, 0.5))
+
+        vm.save()
+
+        assertEquals(
+            SaveState.Idle(EditorInlineError.SaveFailedRetryable),
+            vm.saveState.value,
+        )
+    }
+
+    @Test
     fun singleFlightSaveBlocksDuplicateRequestsAndEditsWhileSaving() = runTest {
         val initial = sampleProfile()
         val gate = CompletableDeferred<AvatarFocusUpdateResult>()

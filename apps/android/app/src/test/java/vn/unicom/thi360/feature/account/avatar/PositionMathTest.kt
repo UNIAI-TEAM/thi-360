@@ -99,4 +99,15 @@ class PositionMathTest {
         assertEquals(100, PositionMath.percent(1.2))
         assertEquals(0, PositionMath.percent(-0.2))
     }
+
+    @Test
+    fun sameFocusDistinguishesAdjacentThousandths() {
+        assertFalse(PositionMath.sameFocus(AvatarFocus(0.0, 0.5), AvatarFocus(0.001, 0.5)))
+        assertFalse(PositionMath.sameFocus(AvatarFocus(0.5, 0.0), AvatarFocus(0.5, 0.001)))
+        for (i in 0 until 1000) {
+            val a = i / 1000.0
+            val b = (i + 1) / 1000.0
+            assertFalse("Adjacent thousandths $a and $b must not be treated as equal", PositionMath.sameFocus(AvatarFocus(a, 0.5), AvatarFocus(b, 0.5)))
+        }
+    }
 }

@@ -812,4 +812,76 @@ class ProfileScreenTest {
             }.getOrDefault(false)
         }
     }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun avatarChanged409AfterRemovalElsewhereClosesEditorWithoutAdjustAgainBanner() {
+        val sourcePath = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002"
+        val avatarPath = "/api/v1/avatars/00000000-0000-7000-8000-000000000003"
+        server.respond("GET", avatarPath) { pngMockResponse() }
+        server.respond("GET", sourcePath) {
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "image/png")
+                .setBody(okio.Buffer().write(createSamplePngBytes(width = 60, height = 120)))
+        }
+        server.respondSequence(
+            "GET",
+            "/api/v1/me/profile",
+            { ContractFakeServer.apiFixtureResponse(200, "me-profile-200-with-avatar-source.json") },
+            { ContractFakeServer.apiFixtureResponse(200, "me-profile-200.json") },
+        )
+        server.respondApiFixture("PUT", "/api/v1/me/avatar/focus", 409, "me-avatar-focus-409-changed.json")
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(testSignedInTokens()),
+            localeProvider = { AppLocale.VI },
+        )
+        val gateway = OpenApiProfileGateway.fromSessionStack(stack, server.url("/"))
+        val store = AccountProfileStore(gateway)
+
+        composeRule.setContent {
+            vn.unicom.thi360.core.theme.Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                ProfileScreen(
+                    dependencies = ProfileDependencies(
+                        profileStore = store,
+                        profileGateway = gateway,
+                        accountDeletionGateway = OpenApiAccountDeletionGateway.fromSessionStack(stack, server.url("/")),
+                        sessionManager = stack.sessionManager,
+                        imageLoader = coil3.SingletonImageLoader.get(androidx.test.core.app.ApplicationProvider.getApplicationContext()),
+                        apiBaseUrl = server.url("/"),
+                    ),
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+                composeRule.onNodeWithTag(ProfileTestTags.AVATAR_INITIALS).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_REMOVE_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.CHANGED_NOTICE_BANNER).assertDoesNotExist()
+    }
 }
