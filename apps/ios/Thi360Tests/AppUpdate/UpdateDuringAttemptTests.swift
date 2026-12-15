@@ -1123,4 +1123,150 @@ final class UpdateDuringAttemptTests: XCTestCase {
         let draftKeptAfterLeave = await sseDraftStore.readDraft(attemptId: "att-sse-410", itemId: "item-sse-410")
         XCTAssertEqual(draftKeptAfterLeave, sseDraft)
     }
+
+    func testImageLoader410AppUpdateRequiredTriggersRequiredUpdateAndRespectsActiveAttempt() async throws {
+        let suite = "vn.unicom.thi360.tests.appupdate.img410.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-v6-img410-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let apiBaseURL = URL(string: "https://api.thi360.test")!
+        let update410Body = Data(#"{"code":"APP_UPDATE_REQUIRED","message":"Cần cập nhật ứng dụng"}"#.utf8)
+
+        let transport = ContractFakeTransport()
+        transport.registerJSON(method: .get, path: "/api/v1/me/avatar", statusCode: 410, data: update410Body)
+        transport.registerJSON(method: .get, path: "/api/v1/public/exam-cover", statusCode: 410, data: update410Body)
+        transport.registerJSON(method: .get, path: "/third-party/cover.png", statusCode: 410, data: update410Body)
+        transport.registerJSON(
+            method: .get,
+            path: "/api/v1/me/exams",
+            statusCode: 200,
+            data: try MyExamsTestFixtures.makeMyExamsPayload(items: [])
+        )
+
+        let tokenStore = InMemoryTokenStore(
+            initialTokens: AccountTestFactory.sampleTokens(
+                username: "student.img410",
+                accountId: "019320a0-0000-7000-8000-000000000410"
+            )
+        )
+        let apiErrorCodes = ApiErrorCodes()
+        let apiClient = MobileAPIClient(
+            serverURL: apiBaseURL,
+            tokenStore: tokenStore,
+            transport: transport,
+            apiErrorCodes: apiErrorCodes,
+            localeProvider: { .vi }
+        )
+        let imageLoader = ImageLoader(
+            apiBaseURL: apiBaseURL,
+            tokenStore: tokenStore,
+            refresher: apiClient.refresher,
+            fetcher: ClientTransportImageDataFetcher(transport: transport),
+            apiErrorCodes: apiErrorCodes
+        )
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: AccountScopedStoreProvider(rootDirectoryURL: dir),
+            initialStateOverride: .active,
+            skipsLaunchValidation: true
+        )
+        let preferences = AppPreferences(userDefaults: defaults)
+
+        // (a) Third-party origin 410 APP_UPDATE_REQUIRED must NOT trigger required update.
+        let outsideController = AppUpdateController(
+            gateway: StubAppVersionPolicyGateway(policy: .unconfigured),
+            buildInfo: AppUpdateBuildInfo(buildNumber: 202612141332, isDebugBuild: false),
+            snoozeStore: InMemoryAppUpdateSnoozeStore()
+        )
+        outsideController.startObservingApiErrorCodes(apiErrorCodes.stream())
+        defer { outsideController.stopObservingApiErrorCodes() }
+
+        let outsideRouter = AppRouter(initialDestination: .myExams)
+        let outsideSink = ResultInspectionSink()
+        let outsideRoot = AppRootView(
+            router: outsideRouter,
+            preferences: preferences,
+            sessionStore: sessionStore,
+            imageLoader: imageLoader,
+            appUpdateController: outsideController
+        )
+        .environment(\.resultInspector, outsideSink)
+        let (outsideWindow, _) = HostedViewInspector.host(outsideRoot)
+        defer { outsideWindow.isHidden = true }
+
+        do {
+            _ = try await imageLoader.loadImage(from: "https://cdn.other.example/third-party/cover.png", authenticated: false)
+            XCTFail("Expected HTTP 410 error from third-party image URL")
+        } catch ImageLoaderError.httpStatus(410) {
+            // expected
+        }
+        HostedViewInspector.settle(window: outsideWindow)
+        XCTAssertEqual(outsideController.state, .none, "Third-party 410 must not trigger UpdateRequiredView")
+        XCTAssertNil(outsideSink.nodes["appUpdate.required.title"])
+
+        // (b) Public /api/v1 image 410 on apiBaseURL outside attempt immediately shows UpdateRequiredView.
+        do {
+            _ = try await imageLoader.loadImage(from: "/api/v1/public/exam-cover", authenticated: false)
+            XCTFail("Expected HTTP 410 error from /api/v1/public/exam-cover")
+        } catch ImageLoaderError.httpStatus(410) {
+            // expected
+        }
+        let outsideTriggered = await HostedViewInspector.waitUntil {
+            outsideController.state == .required && outsideSink.nodes["appUpdate.required.title"] != nil
+        }
+        XCTAssertTrue(outsideTriggered, "ImageLoader 410 APP_UPDATE_REQUIRED from apiBaseURL must show UpdateRequiredView")
+        outsideController.stopObservingApiErrorCodes()
+
+        // (c) Authenticated /api/v1 image 410 during active attempt marks .required without interrupting attempt; leaving shows UpdateRequiredView.
+        let attemptId = "att-img410-\(UUID().uuidString.lowercased())"
+        defer { PlayerRuntime.shared.release(attemptId: attemptId) }
+
+        let attemptController = AppUpdateController(
+            gateway: StubAppVersionPolicyGateway(policy: .unconfigured),
+            buildInfo: AppUpdateBuildInfo(buildNumber: 202612141332, isDebugBuild: false),
+            snoozeStore: InMemoryAppUpdateSnoozeStore()
+        )
+        attemptController.startObservingApiErrorCodes(apiErrorCodes.stream())
+        defer { attemptController.stopObservingApiErrorCodes() }
+
+        let attemptRouter = AppRouter(initialDestination: .myExams)
+        attemptRouter.openAttempt(attemptId: attemptId)
+        let attemptSink = ResultInspectionSink()
+        let attemptRoot = AppRootView(
+            router: attemptRouter,
+            preferences: preferences,
+            sessionStore: sessionStore,
+            imageLoader: imageLoader,
+            appUpdateController: attemptController
+        )
+        .environment(\.resultInspector, attemptSink)
+        let (attemptWindow, _) = HostedViewInspector.host(attemptRoot)
+        defer { attemptWindow.isHidden = true }
+
+        do {
+            _ = try await imageLoader.loadImage(from: "/api/v1/me/avatar", authenticated: true)
+            XCTFail("Expected HTTP 410 error from /api/v1/me/avatar")
+        } catch ImageLoaderError.httpStatus(410) {
+            // expected
+        }
+        let attemptRequired = await HostedViewInspector.waitUntil {
+            attemptController.state == .required
+        }
+        XCTAssertTrue(attemptRequired, "Authenticated ImageLoader 410 must set AppUpdateController.state == .required")
+        HostedViewInspector.settle(window: attemptWindow)
+        XCTAssertEqual(attemptController.visibleState, .none, "Active attempt must not be interrupted by ImageLoader 410")
+        XCTAssertNil(attemptSink.nodes["appUpdate.required.title"])
+
+        attemptRouter.closeAttempt()
+        HostedViewInspector.settle(window: attemptWindow)
+        XCTAssertNotNil(
+            attemptSink.nodes["appUpdate.required.title"],
+            "Leaving active attempt after ImageLoader 410 must show UpdateRequiredView immediately"
+        )
+    }
 }
