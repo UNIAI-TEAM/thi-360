@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Dựng dữ liệu cố định cho bộ đo SSE (hops, hops-proxy, latency, load-it-doi, load-don-ghi) qua API quản trị.
 // Idempotent theo mã; kiểm số seed đầu ca và in JSON tóm tắt (không in mật khẩu/khóa).
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { username } from "../k6/config.mjs";
@@ -20,15 +21,36 @@ import {
 const KNOWLEDGE_GROUP_ID = "00000000-0000-7000-8100-000000000009";
 const SUBJECT_TOAN_ID = "00000000-0000-7000-8200-000000000201";
 const GRADE_G12_ID = "00000000-0000-7000-8200-000000000303";
+const INTAKE_QUEUE_ID = "d15691d1-54c0-42b9-a3e8-dc44167a0d95";
 const EXAM_CODE = "PERF-RT";
 const ESSAY_EXAM_CODE = "PERF-RT-ESSAY";
+const MCQ_EXAM_CODE = "PERF-RT-MCQ";
+const STAFF_ROLE_CODE = "PERF_RT_STAFF";
+
+const STAFF_PERMISSIONS = [
+  "SUPPORT.VIEW",
+  "SUPPORT.MODIFY",
+  "ORDER.VIEW",
+  "GRADING.VIEW",
+  "GRADING.MODIFY",
+  "GRADING.MANAGE",
+  "USER.VIEW",
+  "USER.MODIFY",
+  "EXAM.VIEW",
+  "AUDIT.VIEW",
+  "CLASS.VIEW",
+  "CLASS.MODIFY",
+  "REPORT.VIEW",
+  "ANNOUNCEMENT.VIEW",
+  "ANNOUNCEMENT.MODIFY",
+];
 
 const CASE_PRESETS = {
-  "hops-proxy": { students: 4, pushDevices: 0, essayExam: false },
-  hops: { students: 4, pushDevices: 0, essayExam: false },
-  latency: { students: 10_000, pushDevices: 10, essayExam: true },
-  "load-it-doi": { students: 250, pushDevices: 5, essayExam: true },
-  "load-don-ghi": { students: 250, pushDevices: 5, essayExam: true },
+  "hops-proxy": { students: 4, loginStudents: 4, staff: 0, pushDevices: 0, essayExam: false, mcqExam: false },
+  hops: { students: 4, loginStudents: 4, staff: 0, pushDevices: 0, essayExam: false, mcqExam: false },
+  latency: { students: 10_000, loginStudents: 1_000, staff: 20, pushDevices: 10, essayExam: true, mcqExam: true },
+  "load-it-doi": { students: 250, loginStudents: 250, staff: 20, pushDevices: 0, essayExam: true, mcqExam: true },
+  "load-don-ghi": { students: 250, loginStudents: 250, staff: 20, pushDevices: 0, essayExam: true, mcqExam: true },
 };
 
 const { values: args } = parseArgs({
@@ -58,8 +80,128 @@ const studentCount = args.students ? Number(args.students) : preset.students;
 if (!Number.isInteger(studentCount) || studentCount < 1) {
   throw new Error(`--students không hợp lệ: "${args.students}"`);
 }
+const loginStudentCount = Math.min(studentCount, preset.loginStudents);
 
 const secrets = loadSecrets();
+
+function psqlExec(sql) {
+  const container = execFileSync("docker", ["compose", "-p", "thi360-perf", "ps", "-q", "postgres"], {
+    encoding: "utf8",
+  }).trim();
+  if (!container) throw new Error("Không tìm thấy container postgres của project thi360-perf");
+  return execFileSync(
+    "docker",
+    ["exec", "-i", container, "psql", "-U", "thi360", "-d", "thi360_perf", "-v", "ON_ERROR_STOP=1", "-qAt"],
+    { input: sql, encoding: "utf8" },
+  );
+}
+
+function ensureBulkAudienceStudents(fromIdx, toIdx) {
+  if (toIdx < fromIdx) return;
+  const sql = `
+INSERT INTO identity.user_account (
+    id, code, username, username_normalized, full_name,
+    email, email_normalized, source, status, must_change_password,
+    preferred_locale, created_at, updated_at, version
+)
+SELECT
+    gen_random_uuid(),
+    'PR' || lpad(n::text, 6, '0'),
+    'perf-' || n,
+    'perf-' || n,
+    'Học viên đo tải perf-' || n,
+    'perf-' || n || '@thi360.perf',
+    'perf-' || n || '@thi360.perf',
+    1,
+    2,
+    false,
+    'vi',
+    now(),
+    now(),
+    0
+FROM generate_series(${fromIdx}, ${toIdx}) AS n
+WHERE NOT EXISTS (
+    SELECT 1 FROM identity.user_account u
+    WHERE u.username_normalized = 'perf-' || n AND u.deleted_at IS NULL
+);
+`;
+  psqlExec(sql);
+}
+
+async function ensureStaffUsers(admin, { count, password }) {
+  if (count <= 0) return [];
+  const permsResp = await admin.must("GET", "/admin/permissions");
+  const permItems = Array.isArray(permsResp) ? permsResp : (permsResp.items ?? []);
+  const availableCodes = new Set(permItems.map((p) => p.code));
+  const grantedCodes = STAFF_PERMISSIONS.filter((c) => availableCodes.has(c));
+
+  const roles = await listAll(admin, "/admin/roles", { q: STAFF_ROLE_CODE });
+  let role = roles.find((r) => r.code === STAFF_ROLE_CODE);
+  if (!role) {
+    role = await admin.must(
+      "POST",
+      "/admin/roles",
+      {
+        body: {
+          access: "MANAGE",
+          code: STAFF_ROLE_CODE,
+          name: "Nhân viên đo thời gian thực",
+          permissionCodes: grantedCodes,
+          status: "ACTIVE",
+        },
+      },
+      [200, 201],
+    );
+  }
+
+  const wanted = Array.from({ length: count }, (_, i) => `perf-staff-${i + 1}`);
+  const existing = new Map(
+    (await listAll(admin, "/admin/users", { q: "perf-staff-" }))
+      .filter((u) => wanted.includes(u.username))
+      .map((u) => [u.username, u.id]),
+  );
+
+  await pool(wanted.filter((u) => !existing.has(u)), Math.min(CONCURRENCY, 8), async (name) => {
+    const created = await admin.must(
+      "POST",
+      "/admin/users",
+      {
+        body: {
+          username: name,
+          password,
+          fullName: `Nhân viên đo ${name}`,
+          mustChangePassword: false,
+          roleIds: [role.id],
+        },
+      },
+      [200, 201],
+    );
+    existing.set(name, created.id);
+  });
+
+  const staffIds = wanted.map((u) => existing.get(u));
+  let useLegacySqlGrant = false;
+  for (const id of staffIds) {
+    if (!useLegacySqlGrant) {
+      const res = await admin.request("POST", `/admin/users/${id}/ops-scope/grants`, {
+        body: { kind: "QUEUE", groupId: INTAKE_QUEUE_ID, reason: "perf seed" },
+      });
+      if (res.status === 404) {
+        useLegacySqlGrant = true;
+      } else if (res.status !== 200 && res.status !== 201) {
+        throw new Error(`grant ops-scope cho ${id} thất bại: HTTP ${res.status} ${JSON.stringify(res.json)}`);
+      }
+    }
+    if (useLegacySqlGrant) {
+      psqlExec(
+        `INSERT INTO identity.ops_group_grant (realm, principal_id, kind, group_key)
+         VALUES ('APP', '${id}', 'QUEUE', '${INTAKE_QUEUE_ID}')
+         ON CONFLICT DO NOTHING;`,
+      );
+    }
+  }
+  return staffIds;
+}
 
 async function ensureKnowledgeLeaf(admin, prefix) {
   const ensure = async (code, name, parentId, refItemIds) => {
@@ -86,8 +228,8 @@ async function ensureKnowledgeLeaf(admin, prefix) {
   return ensure(`${prefix}-K`, `Đo realtime ${prefix} kiến thức`, lesson, null);
 }
 
-async function ensureEssayExam(admin, leafId) {
-  const sourceCode = `${ESSAY_EXAM_CODE}-Q001`;
+async function ensureSingleQuestionExam(admin, leafId, { examCode, examName, questionType, questionBody, summary }) {
+  const sourceCode = `${examCode}-Q001`;
   const existingQ = (await listAll(admin, "/admin/questions", { knowledgeIds: leafId })).find(
     (q) => q.sourceCode === sourceCode,
   );
@@ -95,18 +237,18 @@ async function ensureEssayExam(admin, leafId) {
     const created = await admin.must("POST", "/admin/questions", {
       headers: { "idempotency-key": randomUUID() },
       body: {
-        type: "ESSAY",
+        type: questionType,
         subjectCode: "TOAN",
         gradeCode: "G12",
         difficultyCode: "TH",
         points: 10,
         knowledge: [{ nodeId: leafId, primary: true }],
         tagCodes: [],
-        content: "<p>Câu tự luận đo thời gian thực.</p>",
-        solution: "<p>Hướng dẫn chấm mẫu.</p>",
+        content: `<p>Câu hỏi đo thời gian thực (${examCode}).</p>`,
+        solution: "<p>Lời giải mẫu.</p>",
         commonMistakes: [],
         attachmentIds: [],
-        body: { type: "ESSAY", allowText: true, allowImage: false, rubric: "<p>Đạt yêu cầu: 10 điểm.</p>" },
+        body: questionBody,
         sourceCode,
       },
     });
@@ -119,7 +261,7 @@ async function ensureEssayExam(admin, leafId) {
     });
   }
 
-  let exam = (await listAll(admin, "/admin/exams", { q: ESSAY_EXAM_CODE })).find((e) => e.code === ESSAY_EXAM_CODE);
+  let exam = (await listAll(admin, "/admin/exams", { q: examCode })).find((e) => e.code === examCode);
   if (!exam) {
     exam = await admin.must(
       "POST",
@@ -131,8 +273,8 @@ async function ensureEssayExam(admin, leafId) {
           scope: "SUBJECT",
           subjectCode: "TOAN",
           buildMode: "REVIEW",
-          code: ESSAY_EXAM_CODE,
-          name: `Đề tự luận đo realtime ${ESSAY_EXAM_CODE}`,
+          code: examCode,
+          name: examName,
         },
       },
       [201],
@@ -149,7 +291,7 @@ async function ensureEssayExam(admin, leafId) {
   part.questionCount = 1;
   section.questionCount = 1;
   Object.assign(block, {
-    questionType: "ESSAY",
+    questionType,
     questionCount: 1,
     requiredPointsPerQuestion: 10,
     knowledgeScope: { nodeIds: [leafId], competencyCodes: [] },
@@ -161,7 +303,7 @@ async function ensureEssayExam(admin, leafId) {
   await admin.must("PUT", `/admin/exams/${exam.id}/listing`, {
     body: {
       expectedRevision: listing.revision,
-      summary: "Đề tự luận đo độ trễ realtime.",
+      summary,
       description: "Dữ liệu đo thi360-perf.",
       listPriceVnd: Math.max(10_000, listing.minPriceVnd ?? 0),
       attemptsGranted: 5,
@@ -172,7 +314,7 @@ async function ensureEssayExam(admin, leafId) {
   const check = await admin.must("POST", `/admin/exams/${exam.id}/check`, { body: {} }, [200]);
   const pathIds = (check.paths ?? []).filter((p) => p.result === "VALID").map((p) => p.pathId);
   if (check.status !== "VALID" || pathIds.length === 0) {
-    throw new Error(`kiểm đề tự luận không đạt: ${JSON.stringify(check).slice(0, 600)}`);
+    throw new Error(`kiểm đề ${examCode} không đạt: ${JSON.stringify(check).slice(0, 600)}`);
   }
   detail = await admin.must("GET", `/admin/exams/${exam.id}`);
   await admin.must("POST", `/admin/exams/${exam.id}/publish`, {
@@ -218,22 +360,66 @@ const admin = new Session(BASE_URL);
 await admin.login("platform", secrets.THI360_PLATFORM_PASSWORD);
 
 const userIds = await ensureUsers(admin, {
-  users: studentCount,
+  users: loginStudentCount,
   password: secrets.PERF_USER_PASSWORD,
   concurrency: CONCURRENCY,
 });
 
+if (studentCount > loginStudentCount) {
+  ensureBulkAudienceStudents(loginStudentCount + 1, studentCount);
+}
+
+const staffIds = await ensureStaffUsers(admin, {
+  count: preset.staff,
+  password: secrets.PERF_USER_PASSWORD,
+});
+
 let essayExamId = null;
-if (preset.essayExam) {
+let mcqExamId = null;
+if (preset.essayExam || preset.mcqExam) {
   await ensureHsaProfile(admin);
   const leafId = await ensureKnowledgeLeaf(admin, EXAM_CODE);
-  essayExamId = await ensureEssayExam(admin, leafId);
-  await ensureClassAssignment(admin, {
-    classCode: ESSAY_EXAM_CODE,
-    examId: essayExamId,
-    userIds: userIds.slice(0, Math.min(250, userIds.length)),
-    attemptsGranted: 5,
-  });
+  const assignedUsers = userIds.slice(0, Math.min(250, userIds.length));
+
+  if (preset.essayExam) {
+    essayExamId = await ensureSingleQuestionExam(admin, leafId, {
+      examCode: ESSAY_EXAM_CODE,
+      examName: `Đề tự luận đo realtime ${ESSAY_EXAM_CODE}`,
+      questionType: "ESSAY",
+      questionBody: { type: "ESSAY", allowText: true, allowImage: false, rubric: "<p>Đạt yêu cầu: 10 điểm.</p>" },
+      summary: "Đề tự luận đo độ trễ realtime.",
+    });
+    await ensureClassAssignment(admin, {
+      classCode: ESSAY_EXAM_CODE,
+      examId: essayExamId,
+      userIds: assignedUsers,
+      attemptsGranted: 5,
+    });
+  }
+
+  if (preset.mcqExam) {
+    mcqExamId = await ensureSingleQuestionExam(admin, leafId, {
+      examCode: MCQ_EXAM_CODE,
+      examName: `Đề trắc nghiệm đo realtime ${MCQ_EXAM_CODE}`,
+      questionType: "SINGLE_CHOICE",
+      questionBody: {
+        type: "SINGLE_CHOICE",
+        shuffleOptions: false,
+        options: ["A", "B", "C", "D"].map((label, idx) => ({
+          id: randomUUID(),
+          content: `<p>Phương án ${label}</p>`,
+          correct: idx === 0,
+        })),
+      },
+      summary: "Đề trắc nghiệm chấm tự động đo realtime.",
+    });
+    await ensureClassAssignment(admin, {
+      classCode: MCQ_EXAM_CODE,
+      examId: mcqExamId,
+      userIds: assignedUsers,
+      attemptsGranted: 5,
+    });
+  }
 }
 
 const pushDevices = preset.pushDevices > 0 ? await ensurePushDevices(preset.pushDevices) : 0;
@@ -243,17 +429,35 @@ const actualPerfUsers = await totalItems(admin, "/admin/users", { q: "perf-" });
 if (actualPerfUsers < studentCount) {
   throw new Error(`số tài khoản seed thiếu: cần >= ${studentCount}, thực tế ${actualPerfUsers}`);
 }
+if (preset.staff > 0 && staffIds.length < preset.staff) {
+  throw new Error(`số tài khoản nhân viên seed thiếu: cần >= ${preset.staff}, thực tế ${staffIds.length}`);
+}
 if (preset.pushDevices > 0 && pushDevices < 1) {
   throw new Error("điều kiện đầu ĐT 23 chuông thiếu: cần ít nhất 1 thiết bị push hợp lệ");
+}
+
+let announcementAudienceEstimate = null;
+if (CASE === "latency") {
+  const est = await admin.must("POST", "/admin/announcements/estimate", {
+    body: { type: "ALL_STUDENTS" },
+  });
+  announcementAudienceEstimate = est.recipientCount ?? est.count ?? null;
+  if (typeof announcementAudienceEstimate !== "number" || announcementAudienceEstimate < 10_000) {
+    throw new Error(`điều kiện đầu ĐT 23 chuông thiếu 10.000 học viên: estimate=${JSON.stringify(est)}`);
+  }
 }
 
 console.log(
   JSON.stringify({
     case: CASE,
     studentsRequested: studentCount,
+    loginStudents: loginStudentCount,
     perfUsers: actualPerfUsers,
+    staffUsers: staffIds.length,
     sampleAccountIds: userIds.slice(0, 4),
     essayExamId,
+    mcqExamId,
     pushDevices,
+    announcementAudienceEstimate,
   }),
 );

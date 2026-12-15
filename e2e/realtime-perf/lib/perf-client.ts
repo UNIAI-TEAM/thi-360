@@ -93,11 +93,13 @@ function parseSseData(raw: string): string | null {
 
 export class CookieSession {
   readonly baseUrl: string;
+  readonly autoRefresh: boolean;
   readonly cookies = new Map<string, string>();
   lastPrincipal: string | null = null;
 
-  constructor(baseUrl: string) {
+  constructor(baseUrl: string, opts: { autoRefresh?: boolean } = {}) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
+    this.autoRefresh = opts.autoRefresh ?? false;
   }
 
   private captureCookies(headers: Headers): void {
@@ -127,24 +129,35 @@ export class CookieSession {
   async request<T = unknown>(
     method: string,
     path: string,
-    opts: { body?: unknown; headers?: Record<string, string> } = {},
+    opts: { body?: unknown; headers?: Record<string, string>; skipRefresh?: boolean } = {},
   ): Promise<{ status: number; headers: Headers; principal: string | null; json: T | null; text: string }> {
-    const headers = this.buildHeaders(method, opts.headers);
-    if (opts.body !== undefined) headers["content-type"] = "application/json";
-    const res = await fetch(`${this.baseUrl}/api/v1${path}`, {
-      method,
-      headers,
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-    });
-    this.captureCookies(res.headers);
-    const text = await res.text();
-    let json: T | null = null;
-    try {
-      json = text ? (JSON.parse(text) as T) : null;
-    } catch {
-      json = null;
+    const sendOnce = async () => {
+      const headers = this.buildHeaders(method, opts.headers);
+      if (opts.body !== undefined) headers["content-type"] = "application/json";
+      const res = await fetch(`${this.baseUrl}/api/v1${path}`, {
+        method,
+        headers,
+        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      });
+      this.captureCookies(res.headers);
+      const text = await res.text();
+      let json: T | null = null;
+      try {
+        json = text ? (JSON.parse(text) as T) : null;
+      } catch {
+        json = null;
+      }
+      return { status: res.status, headers: res.headers, principal: res.headers.get("thi360-principal"), json, text };
+    };
+
+    const first = await sendOnce();
+    if (first.status === 401 && this.autoRefresh && !opts.skipRefresh && path !== "/auth/refresh") {
+      const refreshed = await this.request("POST", "/auth/refresh", { skipRefresh: true });
+      if (refreshed.status === 200) {
+        return sendOnce();
+      }
     }
-    return { status: res.status, headers: res.headers, principal: res.headers.get("thi360-principal"), json, text };
+    return first;
   }
 
   async login(identifier: string, password: string): Promise<void> {
@@ -434,11 +447,13 @@ export async function createBufferingProxy(
         upstreamRes.on("end", () => res.end());
       },
     );
-    req.on("close", () => {
-      if (openRecord && openRecord.closedAt === null) {
-        openRecord.closedAt = Date.now();
+    res.on("close", () => {
+      if (!res.writableEnded) {
+        if (openRecord && openRecord.closedAt === null) {
+          openRecord.closedAt = Date.now();
+        }
+        upstreamReq.destroy();
       }
-      upstreamReq.destroy();
     });
     upstreamReq.on("error", () => {
       if (!res.headersSent) res.writeHead(502);
