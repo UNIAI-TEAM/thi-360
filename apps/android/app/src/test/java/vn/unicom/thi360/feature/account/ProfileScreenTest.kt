@@ -649,8 +649,8 @@ class ProfileScreenTest {
         composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
-                composeRule.onNodeWithTag(AvatarEditorTestTags.SOURCE_ERROR_BANNER)
-                    .assertTextContains("Chưa tải được ảnh để chỉnh.", substring = true)
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SOURCE_ERROR_BANNER).assertIsDisplayed()
+                composeRule.onNodeWithText("Chưa tải được ảnh để chỉnh.").assertIsDisplayed()
                 true
             }.getOrDefault(false)
         }

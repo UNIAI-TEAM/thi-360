@@ -19,7 +19,6 @@ import vn.unicom.thi360.feature.account.OpenApiProfileGateway
 import vn.unicom.thi360.feature.account.PreparedAvatar
 import vn.unicom.thi360.feature.account.ProfileGateway
 import vn.unicom.thi360.feature.account.UserProfile
-import vn.unicom.thi360.feature.account.createSamplePngBytes
 import vn.unicom.thi360.feature.account.testSignedInTokens
 import vn.unicom.thi360.testing.ContractFakeServer
 
@@ -285,7 +284,10 @@ class AvatarEditorViewModelTest {
         val server = ContractFakeServer().start()
         try {
             val sourcePath = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002"
-            val sampleBytes = createSamplePngBytes(width = 40, height = 80)
+            val sampleBytes = byteArrayOf(
+                0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            )
             server.respondSequence(
                 "GET",
                 sourcePath,

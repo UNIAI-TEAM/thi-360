@@ -277,7 +277,7 @@ class AvatarUploadTest {
             val gateway = OpenApiProfileGateway.fromSessionStack(stack, server.url("/"))
             val store = AccountProfileStore(gateway)
             val owner = createPickerRegistry { Uri.fromFile(largeFile) }
-            val preparer = AndroidAvatarImagePreparer(context.contentResolver, sdkInt = 26)
+            val preparer = AndroidAvatarImagePreparer(context.contentResolver)
 
             composeRule.setContent {
                 CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
