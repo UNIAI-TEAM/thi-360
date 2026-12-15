@@ -126,12 +126,13 @@ export function useAttemptResultQuery({
     },
   });
 
+  const { refetch: refetchResult } = resultQuery;
   useEffect(() => {
     refetchRef.current = async () => {
-      const res = await resultQuery.refetch();
+      const res = await refetchResult();
       return { data: res.data, error: res.error };
     };
-  }, [resultQuery.refetch]);
+  }, [refetchResult]);
 
   const data = resultQuery.data;
   const isGrading = data?.state === "GRADING";

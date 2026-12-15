@@ -140,10 +140,12 @@ export function SupportThread({
   const title = useTranslations("support");
   const denialStore = useDenialStore();
   const prevOwnerRef = useRef(owner);
-  if (prevOwnerRef.current !== owner) {
-    prevOwnerRef.current = owner;
-    denialStore.reset();
-  }
+  useEffect(() => {
+    if (prevOwnerRef.current !== owner) {
+      prevOwnerRef.current = owner;
+      denialStore.reset();
+    }
+  }, [denialStore, owner]);
 
   const ticketSource = useMemo(() => supportTicketSource(id), [id]);
   const messagesSource = useMemo(() => supportMessagesSource(id), [id]);

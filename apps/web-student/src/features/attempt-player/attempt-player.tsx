@@ -1399,7 +1399,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       editSessionRef.current = null;
       tabLockRef.current = null;
     };
-  }, [attemptId, userId, reloadNonce]);
+  }, [attemptId, attemptSource, denialStore, userId, reloadNonce]);
 
   const parts = useMemo(
     () => [...(attemptState?.parts ?? [])].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)),
@@ -1989,11 +1989,16 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     serverClockRef.current = serverClock;
   }, [serverClock]);
 
-  const [choiceDeadlineReached, setChoiceDeadlineReached] = useState(false);
+  const [choiceDeadlineReachedForIso, setChoiceDeadlineReachedForIso] = useState<string | null>(null);
+  const choiceDeadlineReached = Boolean(
+    awaitingChoiceDeadlineIso &&
+      hasServerClock &&
+      !sessionLost &&
+      choiceDeadlineReachedForIso === awaitingChoiceDeadlineIso,
+  );
 
   useEffect(() => {
     if (!awaitingChoiceDeadlineIso || !hasServerClock || sessionLost) {
-      setChoiceDeadlineReached(false);
       return;
     }
     let pollTimeout: number | undefined;
@@ -2013,7 +2018,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       if (!clock || sessionLostRef.current) return;
       const remaining = getRemainingMs(awaitingChoiceDeadlineIso, clock);
       if (remaining !== null && remaining <= 0) {
-        setChoiceDeadlineReached(true);
+        setChoiceDeadlineReachedForIso(awaitingChoiceDeadlineIso);
         if (expiredChoiceDeadlineRef.current !== awaitingChoiceDeadlineIso) {
           expiredChoiceDeadlineRef.current = awaitingChoiceDeadlineIso;
           setClosedEndReason((prev) => prev ?? "CHOICE_TIMEOUT");

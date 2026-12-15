@@ -141,7 +141,8 @@ export function PreparingScreen({
   const refreshSessionRef = useRef(refreshSessionFn);
   const navigateRef = useRef(navigateFn);
   const triggerPollRef = useRef<() => void>(() => {});
-  const [pollingActive, setPollingActive] = useState(initialState !== "ABORTED");
+  const [stoppedPollKey, setStoppedPollKey] = useState<string | null>(null);
+  const pollingActive = initialState !== "ABORTED" && stoppedPollKey !== pollKey;
 
   useEffect(() => {
     pollStateRef.current = pollState;
@@ -153,8 +154,8 @@ export function PreparingScreen({
     navigateRef.current = navigateFn;
   }, [autoRetry, navigateFn, onForbidden, onReady, onUnauthorized, pollState, refreshSessionFn]);
 
-  const [recovery] = useState(() =>
-    createUnauthorizedRecovery({
+  useEffect(() => {
+    const recovery = createUnauthorizedRecovery({
       refreshSession: () => refreshSessionRef.current(),
       clearSessionBestEffort,
       getErrorStatus,
@@ -162,14 +163,11 @@ export function PreparingScreen({
         triggerPollRef.current();
       },
       onRedirectLogin: (currentHref) => {
-        setPollingActive(false);
+        setStoppedPollKey(pollKey);
         studentPrincipalGuard.reset();
         navigateRef.current(buildLoginUrl(webUrl(), currentHref));
       },
-    }),
-  );
-
-  useEffect(() => {
+    });
     let cancelled = false;
     let sessionLost = false;
     const restartAbort = new AbortController();
@@ -196,14 +194,12 @@ export function PreparingScreen({
     };
 
     if (initialState === "ABORTED") {
-      setPollingActive(false);
       if (initialAbortRetry?.kind === "retry") {
         scheduleRestart(initialAbortRetry, initialAbortReason);
       }
       return stop;
     }
 
-    setPollingActive(true);
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
     let inFlight = false;
     let pendingSync = false;
@@ -251,7 +247,7 @@ export function PreparingScreen({
         if (accepted && denialStore.accepts(source, generation)) {
           if (res.state === "ABORTED") {
             settledTerminal = true;
-            setPollingActive(false);
+            setStoppedPollKey(pollKey);
             clearTimeout(busyTimer);
             const reason = res.abortReason ?? null;
             const current = autoRetryRef.current;
@@ -266,7 +262,7 @@ export function PreparingScreen({
 
           if (res.state !== "STARTING") {
             settledTerminal = true;
-            setPollingActive(false);
+            setStoppedPollKey(pollKey);
             clearTimeout(busyTimer);
             onReadyRef.current(attemptId);
             return;
@@ -295,13 +291,13 @@ export function PreparingScreen({
             }
             if (redirected) {
               sessionLost = true;
-              setPollingActive(false);
+              setStoppedPollKey(pollKey);
               clearTimeout(busyTimer);
               return;
             }
           } else {
             sessionLost = true;
-            setPollingActive(false);
+            setStoppedPollKey(pollKey);
             clearTimeout(busyTimer);
             if (onForbiddenRef.current) {
               onForbiddenRef.current();
@@ -352,7 +348,7 @@ export function PreparingScreen({
       if (pollTimer !== undefined) clearTimeout(pollTimer);
       clearTimeout(busyTimer);
     };
-  }, [attemptId, denialStore, initialAbortReason, initialAbortRetry, initialState, pollKey, recovery, source]);
+  }, [attemptId, denialStore, initialAbortReason, initialAbortRetry, initialState, pollKey, source]);
 
   const handleSignal = useCallback(() => {
     triggerPollRef.current();

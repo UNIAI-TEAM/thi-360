@@ -135,20 +135,11 @@ export function QueryProvider({
   }, [ownedHub]);
 
   const forbiddenMessage = t("forbiddenToast");
-  const [recovery] = useState(() =>
-    createUnauthorizedRecovery({
-      refreshSession,
-      clearSessionBestEffort,
-      getErrorStatus,
-      onReload: (url) => navigate(url),
-      onRedirectLogin: (currentHref) => {
-        activeHubRef.current?.notifyLogout();
-        studentPrincipalGuard.reset();
-        denialStore.reset();
-        navigate(buildLoginUrl(webUrl(), currentHref));
-      },
-    }),
-  );
+  const recoveryRef = useRef<ReturnType<typeof createUnauthorizedRecovery> | null>(null);
+  const navigateRef = useRef(navigate);
+  useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
   const [client] = useState(
     () =>
       new QueryClient({
@@ -161,6 +152,20 @@ export function QueryProvider({
   const switchInFlightRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
+    recoveryRef.current ??= createUnauthorizedRecovery({
+      refreshSession,
+      clearSessionBestEffort,
+      getErrorStatus,
+      onReload: (url) => navigateRef.current(url),
+      onRedirectLogin: (currentHref) => {
+        activeHubRef.current?.notifyLogout();
+        studentPrincipalGuard.reset();
+        denialStore.reset();
+        navigateRef.current(buildLoginUrl(webUrl(), currentHref));
+      },
+    });
+    const recovery = recoveryRef.current;
+
     const reconcileSession = (sessionEventId?: string) => {
       if (switchInFlightRef.current) return switchInFlightRef.current;
 
@@ -265,7 +270,7 @@ export function QueryProvider({
       unsubQuery();
       unsubMutation();
     };
-  }, [client, denialStore, forbiddenMessage, guard, pathname, recovery, router]);
+  }, [client, denialStore, forbiddenMessage, guard, pathname, router]);
 
   return (
     <QueryClientProvider client={client}>

@@ -47,7 +47,7 @@ function makeWrapper(hub: ReturnType<typeof createFakeRealtimeHub>) {
     return createElement(
       QueryClientProvider,
       { client },
-      createElement(RealtimeProvider, { hub, children }),
+      createElement(RealtimeProvider, { hub }, children),
     );
   };
 }
