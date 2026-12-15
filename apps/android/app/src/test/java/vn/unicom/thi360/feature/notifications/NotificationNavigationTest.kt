@@ -400,4 +400,93 @@ class NotificationNavigationTest {
             stack.authenticatedOkHttpClient.dispatcher.cancelAll()
         }
     }
+
+    @Test
+    fun rapidTabSwitchBackDuringExitAnimationKeepsBellPollingAndSseActive() {
+        val principal = "principal-bell-rapid-tab"
+        val unreadCount = AtomicLong(2L)
+        val sseBody = buildString {
+            append("event: ready\ndata: {}\n\n")
+            repeat(40) { append("event: ping\ndata: {}\n\n") }
+        }
+
+        server.respondJson("GET", "/api/v1/me/exams", 200, MyExamsTestFixtures.encodeResponse(emptyList()))
+        server.respondDynamic("GET", "/api/v1/me/notifications/unread-count") {
+            ContractFakeServer.jsonResponse(200, """{"count":${unreadCount.get()}}""")
+        }
+        server.respond("GET", "/api/v1/me/events") {
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                .setBody(sseBody)
+                .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access", "refresh", 300, 604800, false, "hv01", ContractFakeServer.DEFAULT_ME_ACCOUNT_ID),
+            ),
+            localeProvider = { AppLocale.VI },
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+        AppSessionContainer.setTestStack(app, stack)
+        val activityOwner = Any()
+        AppSessionContainer.onActivityAttached(activityOwner, stack.realtimeHub)
+        AppSessionContainer.onActivityStarted(activityOwner, stack.realtimeHub)
+
+        try {
+            composeRule.setContent {
+                val navController = rememberNavController()
+                AppRoot(
+                    preferences = AppPreferences(locale = AppLocale.VI),
+                    onSelectLocale = {},
+                    onSelectThemeMode = {},
+                    navController = navController,
+                    sessionManager = stack.sessionManager,
+                    validateOnLaunch = false,
+                )
+            }
+
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasTestTag(NotificationTestTags.BELL_BADGE))
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    stack.realtimeHub.health.value is Health.Healthy
+            }
+            composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("2")
+
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Account)).performClick()
+            composeRule.mainClock.advanceTimeBy(50L)
+
+            unreadCount.set(5L)
+            val unreadGetsBeforeReturn = server.requestCount("GET", "/api/v1/me/notifications/unread-count")
+            composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            composeRule.waitUntil(5_000L) {
+                server.requestCount("GET", "/api/v1/me/notifications/unread-count") > unreadGetsBeforeReturn &&
+                    stack.realtimeHub.health.value is Health.Healthy
+            }
+            composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("5")
+
+            unreadCount.set(6L)
+            stack.realtimeHub.notifyPush()
+            composeRule.waitUntil(5_000L) {
+                runCatching {
+                    composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("6")
+                    true
+                }.getOrDefault(false)
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            AppSessionContainer.onActivityDetached(activityOwner, notifyBackground = true)
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
 }
