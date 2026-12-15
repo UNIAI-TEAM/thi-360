@@ -226,6 +226,20 @@ describe("AnnouncementDetailView & AnnouncementEditPage (AC-4: ĐT 46, ĐT 42)",
 
     await user.click(await screen.findByRole("button", { name: "Hủy lịch gửi" }));
     const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAccessibleDescription("Học viên sẽ không nhận được thông báo này.");
+    const header = within(dialog).getByRole("heading", {
+      name: "Hủy lịch gửi thông báo này?",
+    }).parentElement;
+    const summary = dialog.querySelector("dl");
+    expect(summary).not.toBeNull();
+    expect(header).not.toContainElement(summary);
+    expect(summary!.closest("p")).toBeNull();
+    expect(within(summary!).getByText("Tiêu đề")).toBeInTheDocument();
+    expect(within(summary!).getByText("Lịch mở đề thi thử ĐGNL HSA đợt 2")).toBeInTheDocument();
+    expect(within(summary!).getByText("Thời điểm gửi")).toBeInTheDocument();
+    expect(within(summary!).getByText("20/12/2026 08:00 (giờ VN)")).toBeInTheDocument();
+    expect(within(summary!).getByText("Nhóm người nhận")).toBeInTheDocument();
+    expect(within(summary!).getByText("Tất cả học viên")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Xác nhận hủy" }));
 
     await waitFor(() => {
