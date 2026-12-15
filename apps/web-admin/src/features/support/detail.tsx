@@ -68,7 +68,6 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import {
   effectiveInterval,
   useRealtimeHealth,
-  useRealtimeSync,
 } from "@thi360/web-kit/realtime";
 import { EventTime, formatEventTime } from "@/features/audit/event-time";
 import { rememberReturnSourceOnClick } from "@/features/audit/return-link";
@@ -77,6 +76,7 @@ import {
   useFallbackRefetch,
   useGatedQuery,
   useGatedStore,
+  useRealtimeSyncController,
 } from "@/lib/api/gated-query";
 import {
   getErrorStatus,
@@ -282,60 +282,75 @@ export function Detail({ id }: { id: string }) {
   const ticketSource = useMemo(() => REALTIME_SOURCES.deskTicket.source(id), [id]);
   const messagesSource = useMemo(() => REALTIME_SOURCES.deskTicketMessages.source(id), [id]);
   const historySource = useMemo(() => REALTIME_SOURCES.deskTicketHistory.source(id), [id]);
+  const detailQueryKey = useMemo(
+    () => ["desk-ticket", user?.realm, user?.id, canWrite, id] as const,
+    [canWrite, id, user?.id, user?.realm],
+  );
+  const sync = useRealtimeSyncController({
+    topic: REALTIME_SOURCES.deskTicket.topic,
+    topicKey: null,
+    queryKey: detailQueryKey,
+    enabled: !!user,
+  });
 
   const query = useQuery({
     ...scopeOptions,
     meta: { [REALTIME_SOURCE_META_KEY]: true },
     refetchInterval: effectiveInterval(REALTIME_SOURCES.deskTicket.baseIntervalMs, health),
-    queryKey: ["desk-ticket", user?.realm, user?.id, canWrite, id],
+    queryKey: detailQueryKey,
     enabled: !!user,
-    queryFn: async () => {
-      const [record, messages] = await Promise.all([
-        store.gatedFetch(
-          ticketSource,
-          () => api.getSupportDeskTicket(client(), id),
-          { denyStatuses: REALTIME_SOURCES.deskTicket.denyStatuses },
-        ),
-        store.gatedFetch(
-          messagesSource,
-          () => api.listSupportDeskMessages(client(), id),
-          { denyStatuses: REALTIME_SOURCES.deskTicketMessages.denyStatuses },
-        ),
-      ]);
-      // Queue-level read and modify scopes can differ even when a user holds both permission codes.
-      const history = canWrite
-        ? await store
-            .gatedFetch(
-              historySource,
-              () => api.getSupportTicketHistory(client(), id),
-              { denyStatuses: REALTIME_SOURCES.deskTicketHistory.denyStatuses },
-            )
-            .catch(async (e) => {
-              const status = getErrorStatus(e);
-              if (status === 403 || status === 404) {
-                // Recheck the ticket to distinguish view-only history denial from a transfer during this request.
-                await store.gatedFetch(
-                  ticketSource,
-                  () => api.getSupportDeskTicket(client(), id),
-                  { denyStatuses: REALTIME_SOURCES.deskTicket.denyStatuses },
-                );
-                return null;
-              }
-              throw e;
-            })
-        : null;
-      return { record, messages, history: history?.items ?? [], editable: history !== null };
-    },
+    queryFn: () =>
+      sync.trackQueryFn(async () => {
+        const [record, messages] = await Promise.all([
+          store.gatedFetch(
+            ticketSource,
+            () => api.getSupportDeskTicket(client(), id),
+            { denyStatuses: REALTIME_SOURCES.deskTicket.denyStatuses, queryKey: detailQueryKey },
+          ),
+          store.gatedFetch(
+            messagesSource,
+            () => api.listSupportDeskMessages(client(), id),
+            {
+              denyStatuses: REALTIME_SOURCES.deskTicketMessages.denyStatuses,
+              queryKey: detailQueryKey,
+            },
+          ),
+        ]);
+        // Queue-level read and modify scopes can differ even when a user holds both permission codes.
+        const history = canWrite
+          ? await store
+              .gatedFetch(
+                historySource,
+                () => api.getSupportTicketHistory(client(), id),
+                { denyStatuses: REALTIME_SOURCES.deskTicketHistory.denyStatuses },
+              )
+              .catch(async (e) => {
+                const status = getErrorStatus(e);
+                if (status === 403 || status === 404) {
+                  // Recheck the ticket to distinguish view-only history denial from a transfer during this request.
+                  await store.gatedFetch(
+                    ticketSource,
+                    () => api.getSupportDeskTicket(client(), id),
+                    {
+                      denyStatuses: REALTIME_SOURCES.deskTicket.denyStatuses,
+                      queryKey: detailQueryKey,
+                    },
+                  );
+                  return null;
+                }
+                throw e;
+              })
+          : null;
+        return { record, messages, history: history?.items ?? [], editable: history !== null };
+      }),
   });
 
-  const refetchRef = useRef(query.refetch);
   useEffect(() => {
-    refetchRef.current = query.refetch;
-  }, [query.refetch]);
+    sync.bindRefetch(query.refetch);
+  }, [sync, query.refetch]);
   const handleSync = useCallback(() => {
-    void refetchRef.current();
-  }, []);
-  useRealtimeSync(REALTIME_SOURCES.deskTicket.topic, null, handleSync, !!user);
+    sync.requestSync("resync");
+  }, [sync]);
   useFallbackRefetch(REALTIME_SOURCES.deskTicket.baseIntervalMs, !!user, handleSync);
 
   const [lostStatus, setLostStatus] = useState<403 | 404 | null>(null);

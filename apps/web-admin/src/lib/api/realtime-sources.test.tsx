@@ -36,10 +36,10 @@ describe("REALTIME_SOURCES gating", () => {
       );
     }
 
-    const { client } = renderWithProviders(<Probe />);
+    const { gatedStore } = renderWithProviders(<Probe />);
 
     await expect(
-      gatedSourceFetch(client, messagesSource, async () => {
+      gatedSourceFetch(gatedStore, messagesSource, async () => {
         throw new DeskHttpError(404);
       }),
     ).rejects.toBeInstanceOf(DeskHttpError);
@@ -101,14 +101,14 @@ describe("REALTIME_SOURCES gating", () => {
         );
       }
 
-      const { client } = renderWithProviders(<Harness />);
+      const { client, gatedStore } = renderWithProviders(<Harness />);
       await waitFor(() => expect(screen.getByTestId("main")).toHaveTextContent(`DATA-${spec.id}-V1`));
       expect(screen.getByTestId("other")).toHaveTextContent("OTHER-V1");
 
       // Bắt đầu 1 lượt GET đang treo trước khi 403 xảy ra.
       lateDeferred = Promise.withResolvers<{ label: string }>();
       mode = "late";
-      const hangingPromise = gatedSourceFetch(client, source, () => lateDeferred.promise, {
+      const hangingPromise = gatedSourceFetch(gatedStore, source, () => lateDeferred.promise, {
         denyStatuses: spec.denyStatuses,
       });
 
@@ -233,7 +233,7 @@ describe("REALTIME_SOURCES gating", () => {
       return <div data-testid="inc">{q.data?.title ?? "HIDDEN"}</div>;
     }
 
-    const { client, unmount } = renderWithProviders(<IncidentProbe />);
+    const { client, gatedStore, unmount } = renderWithProviders(<IncidentProbe />);
     await waitFor(() => expect(screen.getByTestId("inc")).toHaveTextContent("SECRET-INCIDENT-CACHE"));
 
     shouldDeny = true;
@@ -246,7 +246,7 @@ describe("REALTIME_SOURCES gating", () => {
     // Quay lại trang trong khi GET mới đang chờ: dữ liệu bị từ chối tuyệt đối không hiện lại.
     unmount();
     pendingRemount = Promise.withResolvers<{ title: string }>();
-    renderWithProviders(<IncidentProbe />, { client });
+    renderWithProviders(<IncidentProbe />, { client, gatedStore });
     expect(screen.getByTestId("inc")).toHaveTextContent("HIDDEN");
     expect(screen.queryByText("SECRET-INCIDENT-CACHE")).toBeNull();
 
@@ -260,14 +260,14 @@ describe("REALTIME_SOURCES gating", () => {
     const source = REALTIME_SOURCES.deskIncident.source("inc-r1-6");
     const queryKey = ["desk-incident", "inc-r1-6"] as const;
 
-    const { client } = renderWithProviders(<div />);
+    const { client, gatedStore } = renderWithProviders(<div />);
     await expect(
-      gatedSourceFetch(client, source, async () => {
+      gatedSourceFetch(gatedStore, source, async () => {
         throw new DeskHttpError(403);
       }),
     ).rejects.toBeInstanceOf(DeskHttpError);
 
-    const written = setGatedQueryData(client, source, queryKey, {
+    const written = setGatedQueryData(gatedStore, source, queryKey, {
       title: "MUTATED-WHILE-DENIED",
     });
 

@@ -51,7 +51,9 @@ export function OperationsQueue({ queue, orders, grading }: {
     attentionLabel = useTranslations("orders.attention.kinds"), locale = useLocale();
   const { attention, grades, oldestGrade } = queue;
   const ordersDenied = orders && attention.denied !== null;
-  const gradingDenied = grading && (grades.denied !== null || oldestGrade.denied !== null);
+  const oldestGradeApplies = (grades.data?.waiting ?? 0) > 0;
+  const gradingDenied =
+    grading && (grades.denied !== null || (oldestGradeApplies && oldestGrade.denied !== null));
   const showOrders = orders && !ordersDenied;
   const showGrading = grading && !gradingDenied;
   const summary = showOrders ? attention.data : undefined;
@@ -139,7 +141,19 @@ export function OperationsQueue({ queue, orders, grading }: {
           <strong className="block text-field-label font-semibold text-text">{t("gradingDeniedTitle")}</strong>
           <p className="mt-0.5 text-caption text-text-secondary">{t("gradingDeniedDesc")}</p>
         </div>
-        <Button size="sm" variant="secondary" onClick={() => void grades.refetch()}>{t("reloadAction")}</Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            void grades.refetch().then((res) => {
+              if ((res.data?.waiting ?? 0) > 0) {
+                void oldestGrade.refetch();
+              }
+            });
+          }}
+        >
+          {t("reloadAction")}
+        </Button>
       </div>
     )}
     {error && <div role="alert" className={s.error}>{t("loadFailed")} <Button size="sm" variant="link" onClick={() => {

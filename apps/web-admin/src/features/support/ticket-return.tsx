@@ -45,7 +45,6 @@ function Verified({
   if (
     !user ||
     q.denied ||
-    q.isError ||
     !user.permissions.includes(kind === "ORDER" ? "ORDER.VIEW" : "ATTEMPT.VIEW") ||
     q.data?.destination?.kind !== kind ||
     q.data.destination.key !== sourceKey

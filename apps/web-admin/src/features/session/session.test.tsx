@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPrincipalGuard } from "@/lib/api/client";
-import { getGatedStore } from "@/lib/api/gated-query";
+import { createGatedClientStore } from "@/lib/api/gated-query";
 import { ApiStatusError } from "@/lib/api/query-client";
 import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { loadSession, refreshSession, type SessionLoader } from "./api";
@@ -183,7 +183,8 @@ describe("PrincipalGuard & epoch khi giữ phiên / đăng nhập mới (AC-8)",
     const guard = getPrincipalGuard();
     guard.reset();
     const client = newClient();
-    const store = getGatedStore(client);
+    const store = createGatedClientStore(client);
+    const disconnectEpoch = store.connectEpoch();
     const ticketSource = REALTIME_SOURCES.deskTicket.source("t-epoch");
 
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
@@ -229,5 +230,6 @@ describe("PrincipalGuard & epoch khi giữ phiên / đăng nhập mới (AC-8)",
     await loadSession({ newSession: true, sessionEventId: "login-2" });
     expect(guard.epoch()).toBeGreaterThan(epochAfterFirstLoad);
     expect(store.isDenied(ticketSource)).toBe(false);
+    disconnectEpoch();
   });
 });

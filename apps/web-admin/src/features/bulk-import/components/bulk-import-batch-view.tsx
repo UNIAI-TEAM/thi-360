@@ -26,7 +26,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { setGatedQueryData, useGatedQuery } from "@/lib/api/gated-query";
+import { setGatedQueryData, useGatedQuery, useGatedStore } from "@/lib/api/gated-query";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { ForbiddenView } from "@/features/session/forbidden-view";
@@ -204,6 +204,7 @@ function BulkImportBatchContent({
   const onlyErrorsId = useId();
   const onlyFailedId = useId();
 
+  const gatedStore = useGatedStore();
   const batchSource = useMemo(() => REALTIME_SOURCES.importBatch.source(batchId), [batchId]);
   const [batchInProgress, setBatchInProgress] = useState(true);
   const batchQuery = useGatedQuery({
@@ -476,7 +477,7 @@ function BulkImportBatchContent({
       idempotencyKeyRef.current = null;
       setConfirmStepActive(false);
       setPage(1);
-      setGatedQueryData(queryClient, batchSource, BULK_IMPORT_QUERY_KEYS.detail(batchId), updatedBatch);
+      setGatedQueryData(gatedStore, batchSource, BULK_IMPORT_QUERY_KEYS.detail(batchId), updatedBatch);
     },
     onError: (error) => {
       const apiCode = error instanceof BulkImportApiError ? error.code : undefined;
@@ -537,7 +538,7 @@ function BulkImportBatchContent({
       setDeleteConfirmOpen(false);
       leaveWarningDisarmedRef.current = true;
       setGatedQueryData<ImportBatch>(
-        queryClient,
+        gatedStore,
         batchSource,
         BULK_IMPORT_QUERY_KEYS.detail(batchId),
         (prev) => (prev ? { ...prev, resultAvailable: false } : prev),

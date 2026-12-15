@@ -18,7 +18,7 @@ export function ProfileSupportEntry({ accountId }: { accountId: string }) {
     queryFn: () => searchSupportQueue(client(), { accountId, filterVersion: 1, size: 1 }),
   });
   if (!enabled) return null;
-  if (q.denied || !q.data || q.isError) {
+  if (q.denied || !q.data) {
     return <Notice desk={desk} error={q.denied ?? q.error} reload={() => void q.refetch()} />;
   }
   if (!q.data.items?.length) return <p>{t("empty")}</p>;

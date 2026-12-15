@@ -1,61 +1,54 @@
 import {
   createPrincipalGuard,
-  PRINCIPAL_HEADER_NAME,
+  PrincipalMismatchError,
+  readPrincipalHeader,
   type PrincipalGuard,
 } from "@thi360/api-client";
 
-const epochListeners = new Set<(epoch: number) => void>();
-const innerGuard = createPrincipalGuard();
-
-function notifyEpochListeners(): void {
-  const nextEpoch = innerGuard.epoch();
-  for (const listener of [...epochListeners]) {
-    listener(nextEpoch);
-  }
-}
-
-const adminPrincipalGuard: PrincipalGuard = {
-  current: () => innerGuard.current(),
-  epoch: () => innerGuard.epoch(),
-  sessionEventId: () => innerGuard.sessionEventId(),
-  bind(value: string, sessionEventId?: string) {
-    innerGuard.bind(value, sessionEventId);
-    notifyEpochListeners();
-  },
-  reset() {
-    innerGuard.reset();
-    notifyEpochListeners();
-  },
-  middleware: innerGuard.middleware,
-  onMismatch: (listener) => innerGuard.onMismatch(listener),
-};
+const principalGuard: PrincipalGuard = createPrincipalGuard();
+let activeGatedFetchCount = 0;
 
 export function getPrincipalGuard(): PrincipalGuard {
-  return adminPrincipalGuard;
+  return principalGuard;
 }
 
-export function onAdminPrincipalEpochChange(listener: (epoch: number) => void): () => void {
-  epochListeners.add(listener);
-  return () => {
-    epochListeners.delete(listener);
-  };
+export function enterGatedFetch(): void {
+  activeGatedFetchCount += 1;
 }
 
-export function readAdminPrincipalHeader(headers: Headers): string | null {
-  const value = headers.get(PRINCIPAL_HEADER_NAME)?.trim();
-  return value ? value : null;
+export function leaveGatedFetch(): void {
+  activeGatedFetchCount = Math.max(0, activeGatedFetchCount - 1);
+}
+
+export function isInsideGatedFetch(): boolean {
+  return activeGatedFetchCount > 0;
+}
+
+export function isFirstBindStaleEpoch(
+  error: unknown,
+  startedUnbound: boolean,
+  startEpoch: number,
+  guard: PrincipalGuard = principalGuard,
+): boolean {
+  return (
+    startedUnbound &&
+    error instanceof PrincipalMismatchError &&
+    error.reason === "stale-epoch" &&
+    guard.current() !== null &&
+    guard.epoch() === startEpoch + 1
+  );
 }
 
 export function bindPrincipalFromHeaders(
   headers: Headers,
   options?: { readonly force?: boolean; readonly sessionEventId?: string },
 ): string | null {
-  const received = readAdminPrincipalHeader(headers);
+  const received = readPrincipalHeader(headers);
   if (!received) return null;
 
-  const current = adminPrincipalGuard.current();
+  const current = principalGuard.current();
   if (current === null || options?.force === true) {
-    adminPrincipalGuard.bind(received, options?.sessionEventId);
+    principalGuard.bind(received, options?.sessionEventId);
     return received;
   }
 

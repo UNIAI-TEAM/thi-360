@@ -723,9 +723,12 @@ export function Queue() {
 
   if (!user) return <Notice desk={desk} />;
 
+  const isDenied = query.denied !== null && query.denied.status !== 400;
   const isCursorFailed =
-    cursorRecoveryTarget === filters && !currentCursor && (query.isError || query.denied !== null);
-  const isDenied = !isCursorFailed && query.denied !== null && query.denied.status !== 400;
+    !isDenied &&
+    cursorRecoveryTarget === filters &&
+    !currentCursor &&
+    (query.isError || query.denied !== null);
   const isCursorDropping = Boolean(currentCursor && query.denied?.status === 400);
   const items = isCursorFailed || isDenied || isCursorDropping ? undefined : query.data?.items;
   const stateCounts =

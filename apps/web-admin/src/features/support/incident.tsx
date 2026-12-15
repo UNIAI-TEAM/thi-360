@@ -50,7 +50,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EventTime, formatEventTime } from "@/features/audit/event-time";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
-import { setGatedQueryData, useGatedQuery } from "@/lib/api/gated-query";
+import { setGatedQueryData, useGatedQuery, useGatedStore } from "@/lib/api/gated-query";
 import { getErrorStatus, isAccessDeniedStatus } from "@/lib/api/query-client";
 import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { useListBackHref } from "@/lib/list-return";
@@ -319,6 +319,7 @@ export function Incident({ id }: { id: string }) {
   const desk = useDesk();
   const { client, user, t } = desk;
   const queryClient = useQueryClient();
+  const gatedStore = useGatedStore();
 
   const incidentSource = useMemo(() => REALTIME_SOURCES.deskIncident.source(id), [id]);
   const q = useGatedQuery({
@@ -493,7 +494,7 @@ export function Incident({ id }: { id: string }) {
   );
 
   function syncAfterMutation(updated: IncidentDetailData) {
-    setGatedQueryData(queryClient, incidentSource, ["desk-incident", user?.id, user?.realm, id], updated);
+    setGatedQueryData(gatedStore, incidentSource, ["desk-incident", user?.id, user?.realm, id], updated);
     void queryClient.invalidateQueries({ queryKey: ["desk-incidents"] });
   }
 
