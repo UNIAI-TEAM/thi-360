@@ -228,6 +228,68 @@ async function ensureKnowledgeLeaf(admin, prefix) {
   return ensure(`${prefix}-K`, `Đo realtime ${prefix} kiến thức`, lesson, null);
 }
 
+async function ensureExamScoring(admin, examId, defaultPoints = 10) {
+  const res = await admin.request("GET", `/admin/exams/${examId}/scoring`);
+  if (res.status === 404) return;
+  if (res.status !== 200 || !res.json) {
+    throw new Error(`GET /admin/exams/${examId}/scoring thất bại: HTTP ${res.status}`);
+  }
+  const sheet = res.json;
+  if (!sheet.blocking) return;
+
+  const overrides = [...(sheet.overrides ?? [])];
+  const reviewedCellKeys = [];
+  let fixed = 0;
+
+  for (const cell of sheet.cells ?? []) {
+    if (cell.needsReview) {
+      reviewedCellKeys.push(cell.cellKey);
+      fixed += 1;
+    }
+    const blocking = (cell.issues ?? []).filter((i) => i.blocking).map((i) => i.code);
+    const nonReview = blocking.filter((c) => c !== "SCORING_NEEDS_REVIEW");
+    if (nonReview.length === 0) continue;
+
+    fixed += 1;
+    const kept = Number(cell.maxPerQuestion ?? cell.effectiveRule?.points ?? 0);
+    const points = kept > 0 ? kept : defaultPoints;
+    const rule =
+      cell.questionType === "ESSAY"
+        ? { mode: "MANUAL", points }
+        : cell.questionType === "MULTIPLE_CHOICE"
+          ? { mode: "ALL_OR_NOTHING", points, wrongPoints: 0, blankPoints: 0 }
+          : { mode: "FIXED_POINTS", points, wrongPoints: 0, blankPoints: 0 };
+
+    const idx = overrides.findIndex(
+      (ov) =>
+        ov.scope === "PART" &&
+        ov.partId === cell.partId &&
+        (ov.subjectCode ?? null) === (cell.subjectCode ?? null) &&
+        ov.questionType === cell.questionType,
+    );
+    const next = {
+      scope: "PART",
+      partId: cell.partId,
+      ...(cell.subjectCode ? { subjectCode: cell.subjectCode } : {}),
+      questionType: cell.questionType,
+      rule,
+      inputMode: "PER_QUESTION",
+    };
+    if (idx >= 0) overrides[idx] = next;
+    else overrides.push(next);
+  }
+  if (fixed === 0) return;
+
+  await admin.must("PUT", `/admin/exams/${examId}/scoring`, {
+    body: {
+      expectedRevision: sheet.revision,
+      ...(sheet.examRule ? { examRule: sheet.examRule } : {}),
+      overrides,
+      reviewedCellKeys,
+    },
+  });
+}
+
 async function ensureSingleQuestionExam(admin, leafId, { examCode, examName, questionType, questionBody, summary }) {
   const sourceCode = `${examCode}-Q001`;
   const existingQ = (await listAll(admin, "/admin/questions", { knowledgeIds: leafId })).find(
@@ -241,7 +303,6 @@ async function ensureSingleQuestionExam(admin, leafId, { examCode, examName, que
         subjectCode: "TOAN",
         gradeCode: "G12",
         difficultyCode: "TH",
-        points: 10,
         knowledge: [{ nodeId: leafId, primary: true }],
         tagCodes: [],
         content: `<p>Câu hỏi đo thời gian thực (${examCode}).</p>`,
@@ -299,6 +360,7 @@ async function ensureSingleQuestionExam(admin, leafId, { examCode, examName, que
   await admin.must("PUT", `/admin/exams/${exam.id}/structure`, {
     body: { parts: [part], examQuotas: structure.examQuotas ?? [], expectedRevision: structure.revision },
   });
+  await ensureExamScoring(admin, exam.id, 10);
   const listing = await admin.must("GET", `/admin/exams/${exam.id}/listing`);
   await admin.must("PUT", `/admin/exams/${exam.id}/listing`, {
     body: {
