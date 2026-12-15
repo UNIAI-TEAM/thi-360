@@ -469,6 +469,297 @@ final class CrossSessionReplayTests: XCTestCase {
         }
     }
 
+    func testImageLoaderLate200OfUserADoesNotPolluteCacheAfterSwitchToUserB() async throws {
+        let pngData = try ProfileFixtureHelper.makeSamplePNG()
+        let meUserBData = try ProfileFixtureHelper.mutateJSON("me-200.json") { dict in
+            dict["id"] = "acc-B"
+            dict["username"] = "userB"
+        }
+        let userBLoginData = Self.makeLoginJSON(accessToken: "userB-access", refreshToken: "userB-refresh")
+        let avatarPath = "/api/v1/avatars/private-late-200"
+        let imageGate = TestAsyncGate()
+
+        let stack = AccountTestFactory.makeContractStack(
+            initialTokens: SessionTokens(
+                accessToken: "userA-access",
+                refreshToken: "userA-refresh",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "userA",
+                accountId: "acc-A"
+            )
+        ) { transport in
+            transport.register(method: .get, path: avatarPath) { _ in
+                await imageGate.enterAndWait()
+                var fields = HTTPFields()
+                fields[.contentType] = "image/png"
+                return (HTTPResponse(status: .ok, headerFields: fields), HTTPBody(pngData))
+            }
+            transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+            transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: userBLoginData)
+            transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meUserBData)
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+
+        let imageLoader = ImageLoader(
+            apiBaseURL: stack.sessionStore.apiClient.serverURL,
+            tokenStore: stack.tokenStore,
+            refresher: stack.sessionStore.apiClient.refresher,
+            fetcher: ClientTransportImageDataFetcher(transport: stack.transport)
+        )
+        let targetURL = try XCTUnwrap(imageLoader.resolveURL(avatarPath))
+
+        let loadTask = Task<Bool, Never> {
+            do {
+                _ = try await imageLoader.loadImage(from: targetURL, authenticated: true)
+                return true
+            } catch {
+                return false
+            }
+        }
+
+        await imageGate.waitUntilEntered()
+        await stack.sessionStore.signOut()
+        try await stack.sessionStore.login(identifier: "userB", password: "Password123!")
+
+        await imageGate.release()
+        let loaded = await loadTask.value
+
+        XCTAssertFalse(loaded, "Late 200 image response of User A must be cancelled after switching to User B")
+        XCTAssertNil(imageLoader.cachedImage(for: targetURL), "Late 200 image of User A must never pollute NSCache for User B")
+        XCTAssertEqual(stack.sessionStore.state, .active)
+        XCTAssertEqual(try stack.tokenStore.read()?.accessToken, "userB-access")
+    }
+
+    func testGetAvatarUnauthorizedOfUserANeverReplaysWithUserBToken() async throws {
+        let pngData = try ProfileFixtureHelper.makeSamplePNG()
+        let unauthorizedData = try ContractFixtureLoader.loadApiFixture("me-401-unauthenticated.json")
+        let meUserBData = try ProfileFixtureHelper.mutateJSON("me-200.json") { dict in
+            dict["id"] = "acc-B"
+            dict["username"] = "userB"
+        }
+        let userBLoginData = Self.makeLoginJSON(accessToken: "userB-access", refreshToken: "userB-refresh")
+        let assetId = "00000000-0000-7000-8000-000000000001"
+        let avatarPath = "/api/v1/avatars/\(assetId)"
+        let avatarGate = TestAsyncGate()
+
+        let stack = AccountTestFactory.makeContractStack(
+            initialTokens: SessionTokens(
+                accessToken: "userA-access",
+                refreshToken: "userA-refresh",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "userA",
+                accountId: "acc-A"
+            )
+        ) { transport in
+            transport.register(method: .get, path: avatarPath) { request in
+                if request.header(.authorization) == "Bearer userA-access" {
+                    await avatarGate.enterAndWait()
+                    return ContractFakeTransport.jsonResponse(statusCode: 401, data: unauthorizedData)
+                }
+                var fields = HTTPFields()
+                fields[.contentType] = "image/png"
+                return (HTTPResponse(status: .ok, headerFields: fields), HTTPBody(pngData))
+            }
+            transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+            transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: userBLoginData)
+            transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meUserBData)
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+
+        let apiClient = stack.sessionStore.apiClient
+        let avatarTask = Task<Bool, Never> {
+            do {
+                let output = try await apiClient.authenticatedClient.getAvatar(path: .init(assetId: assetId))
+                if case .ok = output { return true }
+                return false
+            } catch {
+                return false
+            }
+        }
+
+        await avatarGate.waitUntilEntered()
+        await stack.sessionStore.signOut()
+        try await stack.sessionStore.login(identifier: "userB", password: "Password123!")
+
+        await avatarGate.release()
+        let succeeded = await avatarTask.value
+
+        let replayedWithUserB = stack.transport
+            .requests(method: .get, path: avatarPath)
+            .filter { $0.header(.authorization) == "Bearer userB-access" }
+        XCTAssertEqual(
+            replayedWithUserB.count,
+            0,
+            "getAvatar bypasses PrincipalMiddleware and must still cancel User A's 401 without replaying with User B's token"
+        )
+        XCTAssertFalse(succeeded)
+        XCTAssertEqual(stack.transport.callCount(method: .post, path: "/api/v1/auth/mobile/refresh"), 0)
+        XCTAssertEqual(stack.sessionStore.state, .active)
+        XCTAssertEqual(try stack.tokenStore.read()?.accessToken, "userB-access")
+    }
+
+    func testAttemptAssetSourceUnauthorizedOfUserANeverReplaysWithUserBToken() async throws {
+        let pngData = try ProfileFixtureHelper.makeSamplePNG()
+        let unauthorizedData = try ContractFixtureLoader.loadApiFixture("me-401-unauthenticated.json")
+        let meUserBData = try ProfileFixtureHelper.mutateJSON("me-200.json") { dict in
+            dict["id"] = "acc-B"
+            dict["username"] = "userB"
+        }
+        let userBLoginData = Self.makeLoginJSON(accessToken: "userB-access", refreshToken: "userB-refresh")
+        let attemptId = "11111111-1111-4111-8111-111111111111"
+        let assetId = "9b8f8b1f-9b8f-4b8f-9b8f-9b8f8b8f8b8f"
+        let assetPath = "/api/v1/me/attempts/\(attemptId)/assets/\(assetId)"
+        let assetGate = TestAsyncGate()
+
+        let stack = AccountTestFactory.makeContractStack(
+            initialTokens: SessionTokens(
+                accessToken: "userA-access",
+                refreshToken: "userA-refresh",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "userA",
+                accountId: "acc-A"
+            )
+        ) { transport in
+            transport.register(method: .get, path: assetPath) { request in
+                if request.header(.authorization) == "Bearer userA-access" {
+                    await assetGate.enterAndWait()
+                    return ContractFakeTransport.jsonResponse(statusCode: 401, data: unauthorizedData)
+                }
+                var fields = HTTPFields()
+                fields[.contentType] = "image/png"
+                return (HTTPResponse(status: .ok, headerFields: fields), HTTPBody(pngData))
+            }
+            transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+            transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: userBLoginData)
+            transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meUserBData)
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+
+        let apiClient = stack.sessionStore.apiClient
+        let assetSource = AttemptAssetSource(
+            attemptId: attemptId,
+            serverURL: apiClient.serverURL,
+            tokenStore: stack.tokenStore,
+            refresher: apiClient.refresher,
+            transport: stack.transport
+        )
+        let ref = AttemptAssetRef.attempt(assetId: assetId)
+
+        let loadTask = Task<Bool, Never> {
+            do {
+                _ = try await assetSource.load(ref)
+                return true
+            } catch {
+                return false
+            }
+        }
+
+        await assetGate.waitUntilEntered()
+        await stack.sessionStore.signOut()
+        try await stack.sessionStore.login(identifier: "userB", password: "Password123!")
+
+        await assetGate.release()
+        let succeeded = await loadTask.value
+
+        let replayedWithUserB = stack.transport
+            .requests(method: .get, path: assetPath)
+            .filter { $0.header(.authorization) == "Bearer userB-access" }
+        XCTAssertEqual(
+            replayedWithUserB.count,
+            0,
+            "AttemptAssetSource 401 of User A must never replay with User B's token"
+        )
+        XCTAssertFalse(succeeded)
+        XCTAssertNil(assetSource.cachedData(for: ref))
+        XCTAssertEqual(stack.transport.callCount(method: .post, path: "/api/v1/auth/mobile/refresh"), 0)
+        XCTAssertEqual(stack.sessionStore.state, .active)
+        XCTAssertEqual(try stack.tokenStore.read()?.accessToken, "userB-access")
+    }
+
+    func testAttemptAPIUnauthorizedOfUserANeverReplaysWithUserBToken() async throws {
+        let stateData = try AttemptFixtureCatalog.loadData(
+            operationId: Operations.getState.id,
+            status: 200,
+            variant: "in-progress-shared"
+        )
+        let unauthorizedData = try ContractFixtureLoader.loadApiFixture("me-401-unauthenticated.json")
+        let meUserBData = try ProfileFixtureHelper.mutateJSON("me-200.json") { dict in
+            dict["id"] = "acc-B"
+            dict["username"] = "userB"
+        }
+        let userBLoginData = Self.makeLoginJSON(accessToken: "userB-access", refreshToken: "userB-refresh")
+        let attemptId = "11111111-1111-4111-8111-111111111111"
+        let statePath = "/api/v1/me/attempts/\(attemptId)/state"
+        let stateGate = TestAsyncGate()
+
+        let stack = AccountTestFactory.makeContractStack(
+            initialTokens: SessionTokens(
+                accessToken: "userA-access",
+                refreshToken: "userA-refresh",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "userA",
+                accountId: "acc-A"
+            )
+        ) { transport in
+            transport.register(method: .get, path: statePath) { request in
+                if request.header(.authorization) == "Bearer userA-access" {
+                    await stateGate.enterAndWait()
+                    return ContractFakeTransport.jsonResponse(statusCode: 401, data: unauthorizedData)
+                }
+                return ContractFakeTransport.jsonResponse(statusCode: 200, data: stateData)
+            }
+            transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+            transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: userBLoginData)
+            transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meUserBData)
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+
+        let apiClient = stack.sessionStore.apiClient
+        let attemptAPI = AttemptAPI(
+            serverURL: apiClient.serverURL,
+            tokenStore: stack.tokenStore,
+            refresher: apiClient.refresher,
+            transport: stack.transport
+        )
+
+        let stateTask = Task<Bool, Never> {
+            do {
+                _ = try await attemptAPI.getState(attemptId: attemptId)
+                return true
+            } catch {
+                return false
+            }
+        }
+
+        await stateGate.waitUntilEntered()
+        await stack.sessionStore.signOut()
+        try await stack.sessionStore.login(identifier: "userB", password: "Password123!")
+
+        await stateGate.release()
+        let succeeded = await stateTask.value
+
+        let replayedWithUserB = stack.transport
+            .requests(method: .get, path: statePath)
+            .filter { $0.header(.authorization) == "Bearer userB-access" }
+        XCTAssertEqual(
+            replayedWithUserB.count,
+            0,
+            "AttemptAPI 401 of User A must never replay with User B's token even without PrincipalMiddleware"
+        )
+        XCTAssertFalse(succeeded)
+        XCTAssertEqual(stack.transport.callCount(method: .post, path: "/api/v1/auth/mobile/refresh"), 0)
+        XCTAssertEqual(stack.sessionStore.state, .active)
+        XCTAssertEqual(try stack.tokenStore.read()?.accessToken, "userB-access")
+    }
+
     func testSameSessionRotatingRefreshAndConcurrent401SingleFlightStillWork() async throws {
         let unauthorizedData = try ContractFixtureLoader.loadApiFixture("me-401-unauthenticated.json")
         let updatedProfileData = try ContractFixtureLoader.loadApiFixture("me-profile-update-200.json")
