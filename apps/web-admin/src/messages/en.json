@@ -12533,5 +12533,15 @@
         "booleanNo": "No"
       }
     }
+  },
+  "supportGroups": {
+    "reasonDialog": {
+      "label": "Reason",
+      "hint": "Up to {max} characters. The reason will be recorded in the audit log.",
+      "required": "Please enter a reason.",
+      "tooLong": "Reason must be at most {max} characters.",
+      "cancel": "Cancel",
+      "close": "Close"
+    }
   }
 }

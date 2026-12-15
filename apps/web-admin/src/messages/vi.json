@@ -12533,5 +12533,15 @@
         "booleanNo": "Không"
       }
     }
+  },
+  "supportGroups": {
+    "reasonDialog": {
+      "label": "Lý do",
+      "hint": "Tối đa {max} ký tự. Lý do sẽ được lưu vào nhật ký.",
+      "required": "Vui lòng nhập lý do.",
+      "tooLong": "Lý do tối đa {max} ký tự.",
+      "cancel": "Hủy",
+      "close": "Đóng"
+    }
   }
 }
