@@ -544,4 +544,209 @@ final class ReviewAiTests: XCTestCase {
             }
         }
     }
+
+    func testRealtimeDilatesReviewAiAnd300sMakeupStopsWithoutTimeout() async throws {
+        let attemptId = "01a25c92-1831-732c-aade-b613509c1d8a"
+        let itemId = "01a25c92-1882-774f-b2de-c031ce8a7bfb"
+        let generatingData = try ContractFixtureLoader.loadApiFixture("ai-explanations-200-generating.json")
+        let readyData = try ContractFixtureLoader.loadApiFixture("ai-explanations-200-ready.json")
+
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        // Case 1: Matching attempt signal resolves generating explanation immediately; wrong key ignored.
+        do {
+            let pollClock = FakeRealtimeClock()
+            let (_, _, transport, preferences) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens()
+            ) { transport in
+                transport.enqueue(method: .get, path: "/api/v1/me/attempts/\(attemptId)/ai-explanations", handlers: [
+                    { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: generatingData) },
+                    { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: readyData) }
+                ])
+            }
+            let apiClient = MobileAPIClient(
+                serverURL: URL(string: "https://api.thi360.test")!,
+                tokenStore: InMemoryTokenStore(initialTokens: AccountTestFactory.sampleTokens()),
+                transport: transport,
+                localeProvider: { await MainActor.run { preferences.locale } }
+            )
+            let repo = ResultRepository(api: OpenAPIResultAPI(apiClient: apiClient), catalogOptionsCache: CatalogOptionsCache(apiClient: apiClient))
+            let vm = ReviewViewModel(
+                attemptId: attemptId,
+                repository: repo,
+                assetSource: ResultViewTestHelper.makeOfflineAssetSource(attemptId: attemptId),
+                aiAPI: AiAPI(apiClient: apiClient),
+                aiPollInterval: .seconds(2),
+                realtimeHub: hub,
+                aiPollClock: pollClock
+            )
+            vm.setModelForTesting(try makeSingleQuestionModel(attemptId: attemptId, itemId: itemId))
+            await vm.refreshAiExplanations()
+            await pollClock.waitForWaiter()
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/ai-explanations"), 1)
+
+            // Wrong key ignored.
+            sseStream.send(SseFrame(event: "attempt", key: "other-attempt"))
+            await pollClock.settle()
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/ai-explanations"), 1)
+
+            // Matching key wakes immediately -> ready.
+            sseStream.send(SseFrame(event: "attempt", key: attemptId))
+            let becameReady = await waitUntilCondition {
+                await MainActor.run {
+                    if case .ready = vm.aiState(for: itemId) { return true }
+                    return false
+                }
+            }
+            XCTAssertTrue(becameReady)
+            vm.onDisappear()
+        }
+
+        // Case 2: Dilated past 300s with still-generating response runs 1 post-300s makeup GET and stops WITHOUT setting .timeout.
+        do {
+            let pollClock = FakeRealtimeClock()
+            let (_, _, transport, preferences) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens()
+            ) { transport in
+                transport.registerJSON(
+                    method: .get,
+                    path: "/api/v1/me/attempts/\(attemptId)/ai-explanations",
+                    statusCode: 200,
+                    data: generatingData
+                )
+            }
+            let apiClient = MobileAPIClient(
+                serverURL: URL(string: "https://api.thi360.test")!,
+                tokenStore: InMemoryTokenStore(initialTokens: AccountTestFactory.sampleTokens()),
+                transport: transport,
+                localeProvider: { await MainActor.run { preferences.locale } }
+            )
+            let repo = ResultRepository(api: OpenAPIResultAPI(apiClient: apiClient), catalogOptionsCache: CatalogOptionsCache(apiClient: apiClient))
+            let vm = ReviewViewModel(
+                attemptId: attemptId,
+                repository: repo,
+                assetSource: ResultViewTestHelper.makeOfflineAssetSource(attemptId: attemptId),
+                aiAPI: AiAPI(apiClient: apiClient),
+                aiPollInterval: .seconds(2),
+                realtimeHub: hub,
+                aiPollClock: pollClock
+            )
+            vm.setModelForTesting(try makeSingleQuestionModel(attemptId: attemptId, itemId: itemId))
+            await vm.refreshAiExplanations()
+            await pollClock.waitForWaiter()
+
+            for step in 1...4 {
+                await pollClock.advance(by: .seconds(60))
+                await pollClock.waitForWaiter()
+                XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/ai-explanations"), 1 + step)
+            }
+            await pollClock.advance(by: .seconds(60))
+            let reached6 = await waitUntilCondition {
+                transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/ai-explanations") == 6
+            }
+            XCTAssertTrue(reached6, "Dilated #13 must run 60s safety net and 1 post-300s makeup GET")
+            await pollClock.advance(by: .seconds(120))
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/ai-explanations"), 6, "Must stop after 300s makeup GET")
+            if case .failed(failure: .timeout, _) = vm.aiState(for: itemId) {
+                XCTFail("#13 ReviewViewModel must NOT assign .timeout when 300s window expires")
+            }
+            vm.onDisappear()
+        }
+    }
+
+    func testReviewAiFallbackAfterHealthyIdleConnectingUnhealthyAndNoTimerShiftOnReconnect() async throws {
+        let attemptId = "01a25c92-1831-732c-aade-b613509c1d8b"
+        let itemId = "01a25c92-1882-774f-b2de-c031ce8a7bfb"
+        let generatingData = try ContractFixtureLoader.loadApiFixture("ai-explanations-200-generating.json")
+
+        let driver = MockSseHubDriver()
+        let stream1 = driver.enqueueOpen()
+        driver.enqueue { _ in .rejected(statusCode: 503, code: nil) }
+        driver.enqueue { _ in .rejected(statusCode: 503, code: nil) }
+
+        let hubClock = FakeRealtimeClock()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: hubClock)
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        stream1.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        let pollClock = FakeRealtimeClock()
+        let (_, _, transport, preferences) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(
+                method: .get,
+                path: "/api/v1/me/attempts/\(attemptId)/ai-explanations",
+                statusCode: 200,
+                data: generatingData
+            )
+        }
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: InMemoryTokenStore(initialTokens: AccountTestFactory.sampleTokens()),
+            transport: transport,
+            localeProvider: { await MainActor.run { preferences.locale } }
+        )
+        let repo = ResultRepository(
+            api: OpenAPIResultAPI(apiClient: apiClient),
+            catalogOptionsCache: CatalogOptionsCache(apiClient: apiClient)
+        )
+        let vm = ReviewViewModel(
+            attemptId: attemptId,
+            repository: repo,
+            assetSource: ResultViewTestHelper.makeOfflineAssetSource(attemptId: attemptId),
+            aiAPI: AiAPI(apiClient: apiClient),
+            aiPollInterval: .seconds(2),
+            realtimeHub: hub,
+            aiPollClock: pollClock
+        )
+        vm.setModelForTesting(try makeSingleQuestionModel(attemptId: attemptId, itemId: itemId))
+        await vm.refreshAiExplanations()
+        await pollClock.waitForWaiter()
+        let path = "/api/v1/me/attempts/\(attemptId)/ai-explanations"
+        XCTAssertEqual(transport.callCount(method: .get, path: path), 1)
+
+        // Healthy -> Idle -> Connecting -> Unhealthy(.error)
+        await hub.setForeground(false)
+        _ = await waitUntilCondition { await hub.health() == .idle }
+        XCTAssertEqual(transport.callCount(method: .get, path: path), 1, "Backgrounding to Idle must not wake 60s timer")
+
+        await hub.setForeground(true)
+        let becameUnhealthy = await waitUntilCondition { await hub.health() == .unhealthy(.error) }
+        XCTAssertTrue(becameUnhealthy)
+
+        let ranFallback = await waitUntilCondition { transport.callCount(method: .get, path: path) == 2 }
+        XCTAssertTrue(ranFallback, "Healthy -> Idle -> Connecting -> Unhealthy must wake out of 60s timer into fallback")
+        await pollClock.waitForWaiter()
+
+        // Subsequent Connecting -> Unhealthy must NOT shift or wake the 2s poll timer.
+        await hubClock.waitForWaiter()
+        await hubClock.advance(by: .seconds(5))
+        let attempted3 = await waitUntilCondition { driver.openCalls.count == 3 }
+        XCTAssertTrue(attempted3)
+        XCTAssertEqual(transport.callCount(method: .get, path: path), 2)
+
+        await pollClock.advance(by: .seconds(2))
+        let ranFastCadence = await waitUntilCondition { transport.callCount(method: .get, path: path) == 3 }
+        XCTAssertTrue(ranFastCadence, "Fallback poll must resume 2s cadence")
+        vm.onDisappear()
+    }
 }

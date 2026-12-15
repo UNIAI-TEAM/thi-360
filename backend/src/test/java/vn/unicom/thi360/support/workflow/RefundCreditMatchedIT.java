@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -14,7 +15,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import vn.unicom.thi360.commerce.payment.gateway.MockVnpayGateway;
@@ -32,12 +32,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Import(RefundCreditMatchedIT.SyntheticSources.class)
-@TestPropertySource(
-        properties = {
-            "thi360.operations.business-calendar.years[2020].version=synthetic-2020",
-            "thi360.operations.business-calendar.years[2020].source=FLOW test",
-            "thi360.operations.business-calendar.years[2020].holidays[0]=2020-01-01"
-        })
 class RefundCreditMatchedIT extends RefundCreditFixture {
     /**
      * Synthetic controlled document + original instrument only; decisions, ledger, locks and
@@ -95,6 +89,11 @@ class RefundCreditMatchedIT extends RefundCreditFixture {
     @Autowired vn.unicom.thi360.shared.outbox.OutboxRelay relay;
     @MockitoBean MockVnpayGateway gateway;
     final Instant effective = Instant.parse("2020-12-17T08:10:00Z");
+
+    @BeforeEach
+    void seedYear2020() {
+        seedCalendarYear2020();
+    }
 
     @Test
     void authorizedStatementWithoutAnOriginalMethodNeverConfirmsCredit() throws Exception {
