@@ -267,7 +267,7 @@ object PaymentFormatters {
         "REPLACED" -> resources.getString(R.string.orders_states_REPLACED)
         "CANCELLED" -> resources.getString(R.string.orders_states_CANCELLED)
         "REFUNDED" -> resources.getString(R.string.orders_states_REFUNDED)
-        else -> rawState
+        else -> resources.getString(R.string.unknown_update_app_to_view)
     }
 
     fun orderStateTone(state: OrderDetail.State): PaymentStatusTone = when (state) {
@@ -278,6 +278,7 @@ object PaymentFormatters {
         OrderDetail.State.REPLACED -> PaymentStatusTone.Neutral
         OrderDetail.State.CANCELLED -> PaymentStatusTone.Neutral
         OrderDetail.State.REFUNDED -> PaymentStatusTone.Info
+        OrderDetail.State.UNKNOWN_DEFAULT_OPEN_API -> PaymentStatusTone.Neutral
     }
 
     fun orderSummaryStateTone(state: OrderSummary.State): PaymentStatusTone = when (state) {
@@ -288,6 +289,7 @@ object PaymentFormatters {
         OrderSummary.State.REPLACED -> PaymentStatusTone.Neutral
         OrderSummary.State.CANCELLED -> PaymentStatusTone.Neutral
         OrderSummary.State.REFUNDED -> PaymentStatusTone.Info
+        OrderSummary.State.UNKNOWN_DEFAULT_OPEN_API -> PaymentStatusTone.Neutral
     }
 
     fun paymentStateTone(state: OrderPaymentView.State): PaymentStatusTone = when (state) {
@@ -295,6 +297,7 @@ object PaymentFormatters {
         OrderPaymentView.State.SUCCEEDED -> PaymentStatusTone.Success
         OrderPaymentView.State.FAILED -> PaymentStatusTone.Danger
         OrderPaymentView.State.UNKNOWN -> PaymentStatusTone.Warning
+        OrderPaymentView.State.UNKNOWN_DEFAULT_OPEN_API -> PaymentStatusTone.Neutral
     }
 
     @StringRes
@@ -303,5 +306,6 @@ object PaymentFormatters {
         OrderPaymentView.State.SUCCEEDED -> R.string.orders_detail_payments_states_SUCCEEDED
         OrderPaymentView.State.FAILED -> R.string.orders_detail_payments_states_FAILED
         OrderPaymentView.State.UNKNOWN -> R.string.orders_detail_payments_states_UNKNOWN
+        OrderPaymentView.State.UNKNOWN_DEFAULT_OPEN_API -> R.string.unknown_update_app_to_view
     }
 }

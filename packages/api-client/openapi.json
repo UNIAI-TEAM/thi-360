@@ -10467,6 +10467,63 @@
         "required" : [ "issueCount", "status" ],
         "type" : "object"
       },
+      "ExamChoiceOption" : {
+        "description" : "Một phương án lựa chọn trong phần tự chọn",
+        "properties" : {
+          "chooseSubjects" : {
+            "description" : "Số môn phải chọn khi kind = SUBJECT_CHOICE",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "code" : {
+            "description" : "Mã phương án hoặc nhánh tổ hợp",
+            "type" : "string"
+          },
+          "combinationCount" : {
+            "description" : "Số tổ hợp hiệu lực khi kind = COMBINATION",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "kind" : {
+            "description" : "SUBJECT | SUBJECT_CHOICE | BRANCH | COMBINATION",
+            "enum" : [ "SUBJECT", "SUBJECT_CHOICE", "BRANCH", "COMBINATION" ],
+            "type" : "string"
+          },
+          "nameEn" : {
+            "description" : "Tên hiển thị tiếng Anh",
+            "type" : "string"
+          },
+          "nameVi" : {
+            "description" : "Tên hiển thị tiếng Việt",
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind" ],
+        "type" : "object"
+      },
+      "ExamChoicePart" : {
+        "description" : "Một phần có lựa chọn trong bài thi",
+        "properties" : {
+          "options" : {
+            "description" : "Các phương án lựa chọn của phần",
+            "items" : {
+              "$ref" : "#/components/schemas/ExamChoiceOption"
+            },
+            "type" : "array"
+          },
+          "partId" : {
+            "description" : "Mã phần trong cấu trúc",
+            "type" : "string"
+          },
+          "partOrder" : {
+            "description" : "Thứ tự phần trong bài thi (bắt đầu từ 1)",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "options", "partOrder" ],
+        "type" : "object"
+      },
       "ExamCoverUpload" : {
         "properties" : {
           "assetId" : {
@@ -12964,6 +13021,13 @@
           "check" : {
             "$ref" : "#/components/schemas/ExamCheckSummary"
           },
+          "choiceParts" : {
+            "description" : "Các phần tự chọn và phương án lựa chọn theo cấu trúc hiện tại",
+            "items" : {
+              "$ref" : "#/components/schemas/ExamChoicePart"
+            },
+            "type" : "array"
+          },
           "code" : {
             "type" : "string"
           },
@@ -13061,6 +13125,11 @@
           "timing" : {
             "description" : "PER_PART | SHARED",
             "type" : "string"
+          },
+          "totalDurationMinutes" : {
+            "description" : "Tổng thời lượng (phút) của bài; với PER_PART bằng tổng các phần (null nếu có phần chưa đặt thời lượng), với SHARED bằng durationMinutes",
+            "format" : "int32",
+            "type" : "integer"
           },
           "updatedAt" : {
             "format" : "date-time",
@@ -24404,6 +24473,9 @@
       },
       "SupportGroupVersionRequest" : {
         "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
           "version" : {
             "format" : "int32",
             "type" : "integer"

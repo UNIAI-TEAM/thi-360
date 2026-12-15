@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.notifications
 
+import java.io.IOException
 import java.util.UUID
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
@@ -30,8 +31,11 @@ interface NotificationGateway {
     suspend fun markAllRead(): ApiResult<Unit>
 }
 
+class MissingPrincipalException : IOException("Missing expected principal for mark-all-read")
+
 class OpenApiNotificationGateway(
     private val api: MyNotificationsApi,
+    private val principalProvider: suspend () -> String? = { null },
 ) : NotificationGateway {
     override suspend fun getUnreadCount(): ApiResult<UnreadNotificationCountResponse> =
         safeApiCall { api.getMyUnreadNotificationCount(supports = SUPPORTED_KINDS) }
@@ -45,8 +49,16 @@ class OpenApiNotificationGateway(
     override suspend fun markRead(id: UUID): ApiResult<Unit> =
         safeEmptyApiCall { api.markMyNotificationRead(id) }
 
-    override suspend fun markAllRead(): ApiResult<Unit> =
-        safeEmptyApiCall { api.markAllMyNotificationsRead(supports = SUPPORTED_KINDS) }
+    override suspend fun markAllRead(): ApiResult<Unit> {
+        val principal = principalProvider()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return ApiResult.NetworkFailure(MissingPrincipalException())
+        return safeEmptyApiCall {
+            api.markAllMyNotificationsRead(
+                supports = SUPPORTED_KINDS,
+                expectedPrincipal = principal,
+            )
+        }
+    }
 
     companion object {
         val SUPPORTED_KINDS: List<String> = listOf("ANNOUNCEMENT")
@@ -77,7 +89,11 @@ class NotificationRepository(
         fun fromSessionStack(sessionStack: Thi360SessionStack): NotificationRepository =
             NotificationRepository(
                 gateway = OpenApiNotificationGateway(
-                    sessionStack.authenticatedService(MyNotificationsApi::class.java),
+                    api = sessionStack.authenticatedService(MyNotificationsApi::class.java),
+                    principalProvider = {
+                        sessionStack.principalStore.current()
+                            ?: sessionStack.sessionManager.ensurePrincipalResolved()
+                    },
                 ),
             )
     }
@@ -94,6 +110,7 @@ class NotificationSessionMemory(
         repository = repository,
         connectivityMonitor = connectivityMonitor,
         scope = scope,
+        realtimeHub = sessionStack.realtimeHub,
     )
 
     private val cachedAnnouncements = ConcurrentHashMap<UUID, NotificationItem.Announcement>()

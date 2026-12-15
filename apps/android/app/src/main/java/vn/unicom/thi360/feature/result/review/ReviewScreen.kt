@@ -895,6 +895,7 @@ private fun PaletteCell(
         )
         ItemOutcome.BLANK,
         ItemOutcome.PENDING_REVIEW,
+        ItemOutcome.UNKNOWN,
         -> PaletteCellStyle(
             bg = colors.bgSubtle,
             fg = colors.textSecondary,
@@ -1226,6 +1227,7 @@ private fun ReviewAiSlot(
         state is AiBlockState.NotEnoughData ||
         state is AiBlockState.Grading ||
         state is AiBlockState.Analyzing ||
+        state is AiBlockState.Unknown ||
         (state is AiBlockState.NoBenefit && state.showNotice)
     ) {
         AiBlock(
@@ -1684,4 +1686,5 @@ private fun outcomeDisplayLabel(outcome: ItemOutcome): String = when (outcome) {
     ItemOutcome.WRONG -> stringResource(R.string.review_outcomes_WRONG)
     ItemOutcome.BLANK -> stringResource(R.string.review_outcomes_BLANK)
     ItemOutcome.PENDING_REVIEW -> stringResource(R.string.review_outcomes_PENDING_REVIEW)
+    ItemOutcome.UNKNOWN -> stringResource(R.string.unknown_update_app_to_view)
 }

@@ -1,20 +1,26 @@
 package vn.unicom.thi360.exam.application;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.stereotype.Component;
+import vn.unicom.thi360.catalog.spi.CatalogCombinationView;
+import vn.unicom.thi360.catalog.spi.CatalogItemView;
+import vn.unicom.thi360.exam.api.ExamSummaryResponse;
 import vn.unicom.thi360.exam.domain.ExamBlockRef;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.KnowledgeScope;
 import vn.unicom.thi360.exam.domain.OptionKind;
+import vn.unicom.thi360.exam.domain.ParticipationMode;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.shared.ids.Ids;
@@ -239,6 +245,171 @@ public class ExamBlockRefProjector {
             }
         }
         return new ExamStructureSummary(questionCount, hasEssay, hasEnglishOption, combinationCount);
+    }
+
+    public record ExamListSummary(Integer totalDurationMinutes, List<ExamSummaryResponse.ChoicePart> choiceParts) {
+        public ExamListSummary {
+            choiceParts = choiceParts == null ? List.of() : List.copyOf(choiceParts);
+        }
+    }
+
+    public ExamListSummary summarizeForList(
+            String timing,
+            Integer sharedDurationMinutes,
+            List<ExamPart> parts,
+            Map<String, CatalogItemView> subjectsByCode,
+            List<CatalogCombinationView> combinations) {
+        Integer totalDuration = resolveTotalDuration(timing, sharedDurationMinutes, parts);
+        List<ExamSummaryResponse.ChoicePart> choiceParts = resolveChoiceParts(
+                parts,
+                subjectsByCode == null ? Map.of() : subjectsByCode,
+                combinations == null ? List.of() : combinations);
+        return new ExamListSummary(totalDuration, choiceParts);
+    }
+
+    private static Integer resolveTotalDuration(String timing, Integer sharedDurationMinutes, List<ExamPart> parts) {
+        if ("SHARED".equals(timing)) {
+            return sharedDurationMinutes != null && sharedDurationMinutes > 0 ? sharedDurationMinutes : null;
+        }
+        if (!"PER_PART".equals(timing) || parts == null || parts.isEmpty()) {
+            return null;
+        }
+        int total = 0;
+        for (ExamPart part : parts) {
+            if (part == null || part.durationMinutes() == null || part.durationMinutes() <= 0) {
+                return null;
+            }
+            total += part.durationMinutes();
+        }
+        return total;
+    }
+
+    private record OrderedPart(ExamPart part, int order, int index) {
+    }
+
+    private static List<ExamSummaryResponse.ChoicePart> resolveChoiceParts(
+            List<ExamPart> parts,
+            Map<String, CatalogItemView> subjectsByCode,
+            List<CatalogCombinationView> combinations) {
+        if (parts == null || parts.isEmpty()) {
+            return List.of();
+        }
+        List<OrderedPart> ordered = new ArrayList<>(parts.size());
+        for (int i = 0; i < parts.size(); i++) {
+            ExamPart part = parts.get(i);
+            if (part == null) {
+                continue;
+            }
+            int partOrder = part.order() != null && part.order() > 0 ? part.order() : i + 1;
+            ordered.add(new OrderedPart(part, partOrder, i));
+        }
+        ordered.sort(Comparator.comparingInt(OrderedPart::order).thenComparingInt(OrderedPart::index));
+
+        List<ExamSummaryResponse.ChoicePart> result = new ArrayList<>();
+        for (OrderedPart entry : ordered) {
+            ExamPart part = entry.part();
+            List<ExamSummaryResponse.ChoiceOption> options = new ArrayList<>();
+            if (part.codeSource() != null) {
+                String branch = blankToNull(part.codeSource().branch());
+                int count = countCombinations(combinations, branch);
+                if (count > 0) {
+                    String[] branchNames = knownBranchFilterNames(branch);
+                    options.add(new ExamSummaryResponse.ChoiceOption(
+                            "COMBINATION", branch, branchNames[0], branchNames[1], null, count));
+                }
+            }
+            if (part.participation() != null && part.participation().mode() == ParticipationMode.CHOICE) {
+                for (ExamPartOption option : part.options()) {
+                    if (option == null || option.kind() == null) {
+                        continue;
+                    }
+                    options.add(toChoiceOption(option, subjectsByCode));
+                }
+            }
+            if (!options.isEmpty()) {
+                result.add(new ExamSummaryResponse.ChoicePart(part.id(), entry.order(), options));
+            }
+        }
+        return result;
+    }
+
+    private static int countCombinations(List<CatalogCombinationView> combinations, String branch) {
+        Set<String> codes = new LinkedHashSet<>();
+        for (CatalogCombinationView combo : combinations) {
+            if (combo == null || combo.itemCode() == null) {
+                continue;
+            }
+            if (branch == null
+                    || (combo.branch() != null && branch.equalsIgnoreCase(combo.branch().name()))) {
+                codes.add(combo.itemCode());
+            }
+        }
+        return codes.size();
+    }
+
+    private static ExamSummaryResponse.ChoiceOption toChoiceOption(
+            ExamPartOption option,
+            Map<String, CatalogItemView> subjectsByCode) {
+        String code = blankToNull(option.code());
+        String rawName = blankToNull(option.name());
+        return switch (option.kind()) {
+            case SUBJECT -> {
+                CatalogItemView subject = code == null ? null : subjectsByCode.get(code.toUpperCase(Locale.ROOT));
+                String nameVi = subject != null ? blankToNull(subject.nameVi()) : rawName;
+                String nameEn = subject != null ? blankToNull(subject.nameEn()) : null;
+                if (subject == null && code != null && isEnglishAlias(code)) {
+                    if (nameVi == null) nameVi = "Tiếng Anh";
+                    nameEn = "English";
+                }
+                yield new ExamSummaryResponse.ChoiceOption("SUBJECT", code, nameVi, nameEn, null, null);
+            }
+            case SUBJECT_CHOICE -> {
+                String nameVi = rawName;
+                String nameEn = null;
+                if (code != null && ("SCIENCE".equalsIgnoreCase(code) || "KH".equalsIgnoreCase(code))
+                        && (rawName == null || "Khoa học".equalsIgnoreCase(rawName))) {
+                    nameVi = "Khoa học";
+                    nameEn = "Science";
+                }
+                yield new ExamSummaryResponse.ChoiceOption(
+                        "SUBJECT_CHOICE", code, nameVi, nameEn, option.chooseSubjects(), null);
+            }
+            case BRANCH -> {
+                String nameVi = rawName;
+                String nameEn = null;
+                if ("CS".equalsIgnoreCase(code) && (rawName == null || "Khoa học máy tính".equalsIgnoreCase(rawName))) {
+                    nameVi = "Khoa học máy tính";
+                    nameEn = "Computer science";
+                } else if ("ICT".equalsIgnoreCase(code)
+                        && (rawName == null || "Tin học ứng dụng".equalsIgnoreCase(rawName))) {
+                    nameVi = "Tin học ứng dụng";
+                    nameEn = "Applied informatics";
+                }
+                yield new ExamSummaryResponse.ChoiceOption("BRANCH", code, nameVi, nameEn, null, null);
+            }
+        };
+    }
+
+    private static String[] knownBranchFilterNames(String branch) {
+        if ("SCIENCE".equalsIgnoreCase(branch)) {
+            return new String[]{"Khoa học", "Science"};
+        }
+        if ("ENGLISH".equalsIgnoreCase(branch)) {
+            return new String[]{"Tiếng Anh", "English"};
+        }
+        return new String[]{null, null};
+    }
+
+    private static boolean isEnglishAlias(String code) {
+        return "ANH".equalsIgnoreCase(code) || "ENGLISH".equalsIgnoreCase(code) || "TA".equalsIgnoreCase(code);
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
 

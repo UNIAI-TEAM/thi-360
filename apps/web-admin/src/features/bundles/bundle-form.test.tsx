@@ -1,6 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { focusRingInset, UiStringsProvider } from "@thi360/ui";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { COVER_ASPECT, focusRingInset, MAX_UPLOAD_MB, UiStringsProvider } from "@thi360/ui";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { ComponentType, ReactNode } from "react";
@@ -1056,9 +1056,44 @@ describe("Đầu trang tạo và chi tiết bộ đề (UNI-2825)", () => {
   });
 });
 
-describe("Ảnh bìa bộ đề (UNI-1786)", () => {
+describe("Ảnh bìa bộ đề (UNI-1786 & UNI-3337 AC-1, AC-2, AC-5)", () => {
   const COVER_ASSET_1 = "019a0000-0000-7000-8000-000000000901";
   const COVER_URL_1 = `/api/v1/admin/bundles/covers/${COVER_ASSET_1}`;
+  const COVER_ASSET_2 = "019a0000-0000-7000-8000-000000000902";
+  const COVER_URL_2 = `/api/v1/admin/bundles/covers/${COVER_ASSET_2}`;
+  const VALID_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  const COVER_FRAME_SIZES: Record<string, { width: number; height: number }> = {
+    "cover-main": { width: 320, height: 180 },
+    storefront: { width: 205, height: 100 },
+    detail: { width: 320, height: 120 },
+    myExams: { width: 160, height: 90 },
+  };
+
+  function setupEditorGeometry(dialog: HTMLElement) {
+    for (const [id, size] of Object.entries(COVER_FRAME_SIZES)) {
+      const frame = dialog.querySelector(`[data-focus-frame="${id}"]`) as HTMLElement | null;
+      if (!frame) continue;
+      const rect = {
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: size.width,
+        bottom: size.height,
+        width: size.width,
+        height: size.height,
+        toJSON: () => ({}),
+      } as DOMRect;
+      frame.getBoundingClientRect = () => rect;
+      const img = frame.querySelector("img") as HTMLImageElement | null;
+      if (img) {
+        Object.defineProperty(img, "naturalWidth", { value: 2000, configurable: true });
+        Object.defineProperty(img, "naturalHeight", { value: 1000, configurable: true });
+        img.getBoundingClientRect = () => rect;
+        fireEvent.load(img);
+      }
+    }
+  }
 
   beforeEach(() => {
     fakeApi.reset();
@@ -1072,7 +1107,27 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
     );
   });
 
-  it("tạo bộ đề: tải ảnh bìa, xem trước và gửi coverAssetId trong CreateBundleRequest", async () => {
+  it("AC-1 (vi/en): form bộ đề chưa có ảnh dùng FileDropzone kèm gợi ý chuẩn khớp hằng số và không có câu công bố bài thi", async () => {
+    const first = renderBundlesUi(<BundleCreatePage />, { locale: "vi" });
+    await screen.findByText("Kéo ảnh bìa vào đây, hoặc bấm Chọn ảnh");
+    const viInput = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const viHint = `Ảnh hiện trong khung 16:9, giống ảnh mặc định. Ảnh khác tỉ lệ vẫn dùng được, bạn bấm Điều chỉnh để chọn phần muốn hiện. Nhận JPG, PNG hoặc WEBP, tối đa ${MAX_UPLOAD_MB} MB. Không có ảnh thì thẻ dùng ảnh mặc định.`;
+    expect(COVER_ASPECT).toBeCloseTo(16 / 9, 5);
+    const viHintEl = screen.getByText(viHint);
+    expect(viInput.getAttribute("aria-describedby")).toContain(viHintEl.id);
+    expect(screen.queryByText(/chỉ là cảnh báo khi công bố/)).toBeNull();
+    first.unmount();
+
+    renderBundlesUi(<BundleCreatePage />, { locale: "en" });
+    await screen.findByText("Drag cover image here, or click Choose image");
+    const enInput = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const enHint = `Image displays in a 16:9 frame, matching the default image. Other aspect ratios still work; click Adjust to choose which part to show. Accepts JPG, PNG, or WEBP, up to ${MAX_UPLOAD_MB} MB. Without an image the card uses a default one.`;
+    const enHintEl = screen.getByText(enHint);
+    expect(enInput.getAttribute("aria-describedby")).toContain(enHintEl.id);
+    expect(screen.queryByText(/only a warning when publishing/)).toBeNull();
+  });
+
+  it("tạo bộ đề: tải ảnh bìa, điều chỉnh vị trí và gửi coverAssetId + coverFocus trong CreateBundleRequest", async () => {
     fakeApi.post("/api/v1/admin/bundles/covers", () =>
       ok({ assetId: COVER_ASSET_1, url: COVER_URL_1 }, { status: 201 }),
     );
@@ -1084,6 +1139,7 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
           id: BUNDLE_ID_1,
           coverAssetId: COVER_ASSET_1,
           coverUrl: COVER_URL_1,
+          coverFocus: { x: 0.9, y: 0.5 },
         }),
         { status: 201 },
       );
@@ -1092,12 +1148,24 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
     const user = userEvent.setup();
     renderBundlesUi(<BundleCreatePage />);
 
-    const fileInput = (await screen.findByLabelText(/Ảnh bìa/)) as HTMLInputElement;
-    const pngFile = new File(["fake-png"], "bundle-thumb.png", { type: "image/png" });
+    await screen.findByText("Kéo ảnh bìa vào đây, hoặc bấm Chọn ảnh");
+    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const pngFile = new File([VALID_PNG], "bundle-thumb.png", { type: "image/png" });
     await user.upload(fileInput, pngFile);
 
     const previewImg = await screen.findByRole("img", { name: "Ảnh bìa bộ đề" });
     expect(previewImg).toHaveAttribute("src", COVER_URL_1);
+    expect(previewImg).toHaveStyle({ objectPosition: "50% 50%" });
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
+    setupEditorGeometry(dialog);
+    const mainFrame = dialog.querySelector('[data-focus-frame="cover-main"]') as HTMLElement;
+    fireEvent.pointerDown(mainFrame, { pointerId: 1, clientX: 100, clientY: 50 });
+    fireEvent.pointerMove(mainFrame, { pointerId: 1, clientX: 84, clientY: 50 });
+    fireEvent.pointerUp(mainFrame, { pointerId: 1 });
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    expect(previewImg).toHaveStyle({ objectPosition: "90% 50%" });
 
     await user.click(screen.getByRole("combobox", { name: /Kỳ thi/ }));
     await user.click(await screen.findByRole("option", { name: "Đánh giá năng lực ĐH Sư phạm Hà Nội 2" }));
@@ -1113,11 +1181,87 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
         code: "BO-SP2E-THUMB",
         name: "Bộ đề có ảnh bìa",
         coverAssetId: COVER_ASSET_1,
+        coverFocus: { x: 0.9, y: 0.5 },
       });
     });
   });
 
-  it("sửa bộ đề: hiển thị ảnh hiện tại, bỏ ảnh sẽ khóa nút Công bố và gửi PUT không có coverAssetId", async () => {
+  it("sửa bộ đề (AC-2): đổi ảnh A sang B rồi chỉnh lệch, lưu một lần gửi asset B và coverFocus mới; đổi không chỉnh gửi null", async () => {
+    resetBundleNavigation(`/bundles/${BUNDLE_ID_1}`, "");
+    let uploadIndex = 0;
+    fakeApi.get("/api/v1/admin/bundles/{id}", () =>
+      ok(
+        makeBundleDetail({
+          id: BUNDLE_ID_1,
+          coverAssetId: COVER_ASSET_1,
+          coverUrl: COVER_URL_1,
+          coverFocus: { x: 0.15, y: 0.85 },
+          status: "DRAFT",
+          revision: 2,
+        }),
+      ),
+    );
+    fakeApi.post("/api/v1/admin/bundles/covers", () => {
+      uploadIndex += 1;
+      const assetId = uploadIndex === 1 ? COVER_ASSET_2 : COVER_ASSET_1;
+      const url = uploadIndex === 1 ? COVER_URL_2 : COVER_URL_1;
+      return ok({ assetId, url }, { status: 201 });
+    });
+    const putBodies: Record<string, unknown>[] = [];
+    fakeApi.put("/api/v1/admin/bundles/{id}", (call) => {
+      const body = (call.options?.body ?? {}) as Record<string, unknown>;
+      putBodies.push(body);
+      return ok(
+        makeBundleDetail({
+          id: BUNDLE_ID_1,
+          coverAssetId: (body.coverAssetId as string | undefined) ?? null,
+          coverUrl: body.coverAssetId ? `/api/v1/admin/bundles/covers/${body.coverAssetId}` : null,
+          coverFocus: (body.coverFocus as { x: number; y: number } | null | undefined) ?? null,
+          status: "DRAFT",
+          revision: 2 + putBodies.length,
+        }),
+      );
+    });
+
+    const user = userEvent.setup();
+    renderBundlesUi(<BundleEditPage bundleId={BUNDLE_ID_1} />);
+
+    const img = await screen.findByRole("img", { name: "Ảnh bìa bộ đề" });
+    expect(img).toHaveStyle({ objectPosition: "15% 85%" });
+
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await user.upload(input, new File([VALID_PNG], "bundle-b.png", { type: "image/png" }));
+    await waitFor(() => expect(screen.getByRole("img", { name: "Ảnh bìa bộ đề" })).toHaveAttribute("src", COVER_URL_2));
+    expect(screen.getByRole("img", { name: "Ảnh bìa bộ đề" })).toHaveStyle({ objectPosition: "50% 50%" });
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
+    setupEditorGeometry(dialog);
+    const mainFrame = dialog.querySelector('[data-focus-frame="cover-main"]') as HTMLElement;
+    fireEvent.pointerDown(mainFrame, { pointerId: 1, clientX: 100, clientY: 50 });
+    fireEvent.pointerMove(mainFrame, { pointerId: 1, clientX: 112, clientY: 50 });
+    fireEvent.pointerUp(mainFrame, { pointerId: 1 });
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() => expect(putBodies).toHaveLength(1));
+    expect(putBodies[0]).toMatchObject({
+      coverAssetId: COVER_ASSET_2,
+      coverFocus: { x: 0.2, y: 0.5 },
+    });
+
+    const nextInput = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await user.upload(nextInput, new File([VALID_PNG], "bundle-c.png", { type: "image/png" }));
+    await waitFor(() => expect(screen.getByRole("img", { name: "Ảnh bìa bộ đề" })).toHaveAttribute("src", COVER_URL_1));
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() => expect(putBodies).toHaveLength(2));
+    expect(putBodies[1]).toMatchObject({
+      coverAssetId: COVER_ASSET_1,
+      coverFocus: null,
+    });
+  });
+
+  it("sửa bộ đề: hiển thị ảnh hiện tại, bỏ ảnh sẽ khóa nút Công bố và gửi PUT không có coverAssetId và coverFocus null", async () => {
     resetBundleNavigation(`/bundles/${BUNDLE_ID_1}`, "");
     fakeApi.get("/api/v1/admin/bundles/{id}", () =>
       ok(
@@ -1125,6 +1269,7 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
           id: BUNDLE_ID_1,
           coverAssetId: COVER_ASSET_1,
           coverUrl: COVER_URL_1,
+          coverFocus: { x: 0.8, y: 0.2 },
           status: "DRAFT",
           revision: 2,
         }),
@@ -1138,6 +1283,7 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
           id: BUNDLE_ID_1,
           coverAssetId: null,
           coverUrl: null,
+          coverFocus: null,
           status: "DRAFT",
           revision: 3,
         }),
@@ -1149,11 +1295,12 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
 
     const previewImg = await screen.findByRole("img", { name: "Ảnh bìa bộ đề" });
     expect(previewImg).toHaveAttribute("src", COVER_URL_1);
+    expect(previewImg).toHaveStyle({ objectPosition: "80% 20%" });
     expect(screen.getByRole("button", { name: "Công bố" })).not.toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Bỏ ảnh" }));
     expect(screen.queryByRole("img", { name: "Ảnh bìa bộ đề" })).toBeNull();
-    expect(screen.getByText("Chưa có ảnh bìa")).toBeInTheDocument();
+    expect(screen.getByText("Kéo ảnh bìa vào đây, hoặc bấm Chọn ảnh")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Công bố" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
@@ -1162,9 +1309,10 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
       expect(capturedBody).not.toBeNull();
     });
     expect(capturedBody).not.toHaveProperty("coverAssetId");
+    expect((capturedBody as Record<string, unknown> | null)?.coverFocus).toBeNull();
   });
 
-  it("từ chối ảnh lỗi kích thước từ máy chủ và giữ ảnh cũ nguyên vẹn", async () => {
+  it("từ chối ảnh quá 50 triệu điểm ảnh từ máy chủ và giữ ảnh cũ cùng vị trí nguyên vẹn", async () => {
     resetBundleNavigation(`/bundles/${BUNDLE_ID_1}`, "");
     fakeApi.get("/api/v1/admin/bundles/{id}", () =>
       ok(
@@ -1172,6 +1320,7 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
           id: BUNDLE_ID_1,
           coverAssetId: COVER_ASSET_1,
           coverUrl: COVER_URL_1,
+          coverFocus: { x: 0.7, y: 0.3 },
         }),
       ),
     );
@@ -1179,20 +1328,23 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
       fail(422, {
         code: "BUNDLE_COVER_INVALID",
         message: "invalid",
-        fieldErrors: [{ field: "file", code: "DIMENSIONS_TOO_SMALL", message: "too small" }],
+        fieldErrors: [{ field: "file", code: "DIMENSIONS_TOO_LARGE", message: "too large" }],
       }),
     );
 
     const user = userEvent.setup();
     renderBundlesUi(<BundleEditPage bundleId={BUNDLE_ID_1} />);
 
-    const fileInput = (await screen.findByLabelText(/Ảnh bìa/)) as HTMLInputElement;
-    await user.upload(fileInput, new File(["small"], "small.png", { type: "image/png" }));
+    await screen.findByRole("img", { name: "Ảnh bìa bộ đề" });
+    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await user.upload(fileInput, new File([VALID_PNG], "huge.png", { type: "image/png" }));
 
     expect(
-      await screen.findByText(/Cạnh ngắn của ảnh nhỏ hơn 480 px/),
+      await screen.findByText(/Ảnh huge\.png có hơn 50 triệu điểm ảnh, vượt mức cho phép/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Ảnh bìa bộ đề" })).toHaveAttribute("src", COVER_URL_1);
+    const img = screen.getByRole("img", { name: "Ảnh bìa bộ đề" });
+    expect(img).toHaveAttribute("src", COVER_URL_1);
+    expect(img).toHaveStyle({ objectPosition: "70% 30%" });
   });
 
   it("chặn gửi biểu mẫu bằng phím Enter khi ảnh bìa đang tải lên", async () => {
@@ -1223,15 +1375,42 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
     await user.click(await screen.findByLabelText("Chọn SP2E-TOAN-01"));
     await user.click(screen.getByLabelText("Chọn SP2E-LY-01"));
 
-    const fileInput = screen.getByLabelText(/Ảnh bìa/) as HTMLInputElement;
-    await user.upload(fileInput, new File(["fake-png"], "slow.png", { type: "image/png" }));
-    expect(await screen.findByText("Đang tải ảnh lên")).toBeInTheDocument();
+    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await user.upload(fileInput, new File([VALID_PNG], "slow.png", { type: "image/png" }));
+    expect(await screen.findByText("Đang tải ảnh lên…")).toBeInTheDocument();
 
     await user.type(nameInput, "{Enter}");
     expect(createCalls).toBe(0);
 
     resolveUpload();
     await screen.findByRole("img", { name: "Ảnh bìa bộ đề" });
+  });
+
+  it("AC-5 (read only): người chỉ có EXAM.VIEW ở bộ đề thấy ảnh theo vị trí, không ô chọn, không Điều chỉnh", async () => {
+    resetBundleNavigation(`/bundles/${BUNDLE_ID_1}`, "");
+    fakeApi.get("/api/v1/admin/bundles/{id}", () =>
+      ok(
+        makeBundleDetail({
+          id: BUNDLE_ID_1,
+          coverAssetId: COVER_ASSET_1,
+          coverUrl: COVER_URL_1,
+          coverFocus: { x: 0.25, y: 0.75 },
+          status: "DRAFT",
+        }),
+      ),
+    );
+
+    renderBundlesUi(<BundleEditPage bundleId={BUNDLE_ID_1} />, { permissions: ["EXAM.VIEW"] });
+
+    const img = await screen.findByRole("img", { name: "Ảnh bìa bộ đề" });
+    expect(img).toHaveAttribute("src", COVER_URL_1);
+    expect(img).toHaveStyle({ objectPosition: "25% 75%" });
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bỏ ảnh" })).toBeNull();
+    expect(
+      screen.getByText("Ảnh hiện trong khung 16:9, giống ảnh mặc định. Không có ảnh thì thẻ dùng ảnh mặc định."),
+    ).toBeInTheDocument();
   });
 
   it("422 BUNDLE_COVER_NOT_FOUND khi lưu: hiện cảnh báo bản dịch và đưa focus tới ô chọn ảnh", async () => {

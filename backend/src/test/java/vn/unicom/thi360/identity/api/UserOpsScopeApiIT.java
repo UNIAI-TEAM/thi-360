@@ -64,7 +64,7 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
         SupportGroupRecord group1 = createGroup("Tiếp nhận nội bộ", "Internal intake");
         SupportGroupRecord group2 = createGroup("Hỗ trợ đối soát", "Reconciliation support");
         SupportGroupRecord suspendedGroup = createGroup("Nhóm ngừng nhận", "Paused support");
-        suspendedGroup = groupAdmin.suspend(suspendedGroup.id(), suspendedGroup.version());
+        suspendedGroup = groupAdmin.suspend(suspendedGroup.id(), suspendedGroup.version(), null);
 
         StaffAccount targetB = createStaff("SUPPORT.VIEW");
         insertGrant(targetB.id(), "QUEUE", group2.id().toString());
@@ -241,6 +241,153 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
         }
         flushOutbox();
         assertThat(countScopeAudits(staffB.id())).isEqualTo(auditBefore);
+    }
+
+    @Test
+    void managePermissionsGrantAllSupportAndReportGroupsWithoutOpeningData() throws Exception {
+        SupportGroupRecord activeGroup = createGroup("Nhóm mới quản trị", "Fresh managed team");
+        SupportGroupRecord suspendedGroup = createGroup("Nhóm tạm ngưng quản trị", "Suspended managed team");
+        suspendedGroup = groupAdmin.suspend(suspendedGroup.id(), suspendedGroup.version(), null);
+        UUID learnerId = insertLearner();
+        UUID ticketId = insertTicket(learnerId, activeGroup.id());
+
+        StaffAccount targetB = createStaff("SUPPORT.VIEW", "REPORT.VIEW");
+        StaffAccount managerS = createStaff(
+                "USER.VIEW", "USER.ASSIGN",
+                "SUPPORT.VIEW", "SUPPORT.MODIFY", "SUPPORT.MANAGE",
+                "REPORT.VIEW", "REPORT.EXPORT", "REPORT.MANAGE");
+
+        mockMvc.perform(get("/api/v1/admin/support/tickets/search")
+                        .param("filterVersion", "1")
+                        .cookie(managerS.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        mockMvc.perform(get("/api/v1/admin/support/tickets/" + ticketId).cookie(managerS.cookie()))
+                .andExpect(status().isNotFound());
+        var dictBefore = mapper.readTree(mockMvc.perform(get("/api/v1/admin/reports/dictionary").cookie(managerS.cookie()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray());
+        assertThat(hasGroup(dictBefore, "COMMERCE")).isFalse();
+        assertThat(hasGroup(dictBefore, "SUPPORT")).isFalse();
+        mockMvc.perform(get("/api/v1/admin/reports/support-teams").cookie(managerS.cookie()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(writePost(
+                        "/api/v1/admin/reports/snapshots",
+                        managerS.auth(),
+                        Map.of("filterVersion", 1, "filter", Map.of(
+                                "group", "COMMERCE", "fromDate", "2025-11-10", "toDate", "2025-11-12"))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get(USERS_BASE + "/" + targetB.id() + "/ops-scope").cookie(managerS.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canGrantSupportGroup").value(true))
+                .andExpect(jsonPath("$.canRevokeSupportGroup").value(true))
+                .andExpect(jsonPath("$.canGrantMetricGroup").value(true))
+                .andExpect(jsonPath("$.canRevokeMetricGroup").value(true))
+                .andExpect(jsonPath("$.manageableMetricGroups.length()").value(4));
+
+        var grantable = mapper.readTree(mockMvc.perform(
+                        get(USERS_BASE + "/" + targetB.id() + "/ops-scope/grantable-groups").cookie(managerS.cookie()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray());
+        List<String> grantableIds = new ArrayList<>();
+        grantable.forEach(item -> grantableIds.add(item.required("id").asText()));
+        assertThat(grantableIds).contains(activeGroup.id().toString());
+        assertThat(grantableIds).doesNotContain(suspendedGroup.id().toString());
+
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB.id() + "/ops-scope/grants",
+                        managerS.auth(),
+                        Map.of("kind", "QUEUE", "groupId", activeGroup.id().toString(), "reason", "Cấp nhóm mới")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changed").value(true))
+                .andExpect(jsonPath("$.scope.supportGroups[0].id").value(activeGroup.id().toString()))
+                .andExpect(jsonPath("$.scope.supportGroups[0].canRevoke").value(true));
+
+        for (String metric : List.of("COMMERCE", "EXAM_LEARNING", "AI", "SUPPORT")) {
+            mockMvc.perform(writePost(
+                            USERS_BASE + "/" + targetB.id() + "/ops-scope/grants",
+                            managerS.auth(),
+                            Map.of("kind", "METRIC", "metricGroup", metric, "reason", "Cấp báo cáo " + metric)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.changed").value(true));
+        }
+
+        mockMvc.perform(get(USERS_BASE + "/" + targetB.id() + "/ops-scope").cookie(managerS.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.metricGroups.length()").value(4));
+
+        for (String metric : List.of("COMMERCE", "EXAM_LEARNING", "AI", "SUPPORT")) {
+            mockMvc.perform(writePost(
+                            USERS_BASE + "/" + targetB.id() + "/ops-scope/revocations",
+                            managerS.auth(),
+                            Map.of("kind", "METRIC", "metricGroup", metric, "reason", "Gỡ báo cáo " + metric)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.changed").value(true));
+        }
+
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB.id() + "/ops-scope/revocations",
+                        managerS.auth(),
+                        Map.of("kind", "QUEUE", "groupId", activeGroup.id().toString(), "reason", "Gỡ nhóm mới")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changed").value(true));
+
+        mockMvc.perform(get(USERS_BASE + "/" + managerS.id() + "/ops-scope").cookie(managerS.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canGrantSupportGroup").value(false))
+                .andExpect(jsonPath("$.canRevokeSupportGroup").value(false))
+                .andExpect(jsonPath("$.canGrantMetricGroup").value(false))
+                .andExpect(jsonPath("$.canRevokeMetricGroup").value(false))
+                .andExpect(jsonPath("$.manageableMetricGroups.length()").value(0));
+
+        mockMvc.perform(get(USERS_BASE + "/" + managerS.id() + "/ops-scope/grantable-groups").cookie(managerS.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + managerS.id() + "/ops-scope/grants",
+                        managerS.auth(),
+                        Map.of("kind", "QUEUE", "groupId", activeGroup.id().toString(), "reason", "Tự gán nhóm")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + managerS.id() + "/ops-scope/grants",
+                        managerS.auth(),
+                        Map.of("kind", "METRIC", "metricGroup", "COMMERCE", "reason", "Tự gán báo cáo")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/admin/support/tickets/search")
+                        .param("filterVersion", "1")
+                        .cookie(managerS.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        mockMvc.perform(get("/api/v1/admin/support/tickets/" + ticketId).cookie(managerS.cookie()))
+                .andExpect(status().isNotFound());
+        var dictAfter = mapper.readTree(mockMvc.perform(get("/api/v1/admin/reports/dictionary").cookie(managerS.cookie()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray());
+        assertThat(hasGroup(dictAfter, "COMMERCE")).isFalse();
+        assertThat(hasGroup(dictAfter, "SUPPORT")).isFalse();
+        mockMvc.perform(get("/api/v1/admin/reports/support-teams").cookie(managerS.cookie()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(writePost(
+                        "/api/v1/admin/reports/snapshots",
+                        managerS.auth(),
+                        Map.of("filterVersion", 1, "filter", Map.of(
+                                "group", "COMMERCE", "fromDate", "2025-11-10", "toDate", "2025-11-12"))))
+                .andExpect(status().isForbidden());
+
+        StaffAccount reportNoManage = createStaff("USER.VIEW", "USER.ASSIGN", "REPORT.VIEW");
+        mockMvc.perform(get(USERS_BASE + "/" + targetB.id() + "/ops-scope").cookie(reportNoManage.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canGrantMetricGroup").value(false))
+                .andExpect(jsonPath("$.canRevokeMetricGroup").value(false))
+                .andExpect(jsonPath("$.manageableMetricGroups.length()").value(0));
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB.id() + "/ops-scope/grants",
+                        reportNoManage.auth(),
+                        Map.of("kind", "METRIC", "metricGroup", "COMMERCE", "reason", "Thiếu REPORT.MANAGE")))
+                .andExpect(status().isForbidden());
     }
 
     private void flushOutbox() {

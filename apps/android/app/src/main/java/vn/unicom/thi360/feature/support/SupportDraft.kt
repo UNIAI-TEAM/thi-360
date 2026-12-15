@@ -64,7 +64,9 @@ internal fun normalizedTicketCode(code: String?): String? =
 internal fun attachmentTone(state: SupportUploadStatus.State?): SupportStatusTone = when (state) {
     SupportUploadStatus.State.READY -> SupportStatusTone.SUCCESS
     SupportUploadStatus.State.PENDING -> SupportStatusTone.INFO
-    null -> SupportStatusTone.NEUTRAL
+    SupportUploadStatus.State.UNKNOWN_DEFAULT_OPEN_API,
+    null,
+    -> SupportStatusTone.NEUTRAL
     SupportUploadStatus.State.REJECTED,
     SupportUploadStatus.State.QUARANTINED,
     SupportUploadStatus.State.REVOKED,
@@ -83,6 +85,7 @@ internal fun attachmentLabelRes(state: SupportUploadStatus.State?): Int = when (
     SupportUploadStatus.State.READY -> R.string.support_ready
     SupportUploadStatus.State.PENDING -> R.string.support_scanning
     null -> R.string.support_file_unknown
+    SupportUploadStatus.State.UNKNOWN_DEFAULT_OPEN_API -> R.string.unknown_update_app_to_view
     SupportUploadStatus.State.REJECTED -> R.string.support_file_rejected
     SupportUploadStatus.State.QUARANTINED -> R.string.support_file_quarantined
     SupportUploadStatus.State.REVOKED -> R.string.support_file_revoked
@@ -92,6 +95,7 @@ internal fun ticketStateTone(state: TicketView.State): SupportStatusTone = when 
     TicketView.State.NEW -> SupportStatusTone.NEUTRAL
     TicketView.State.IN_PROGRESS -> SupportStatusTone.INFO
     TicketView.State.RESOLVED -> SupportStatusTone.SUCCESS
+    TicketView.State.UNKNOWN_DEFAULT_OPEN_API -> SupportStatusTone.NEUTRAL
 }
 
 internal fun classifyFileError(error: Throwable): SupportFileErrorKind = when (error) {

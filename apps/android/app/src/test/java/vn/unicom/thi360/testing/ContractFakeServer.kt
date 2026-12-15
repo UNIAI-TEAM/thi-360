@@ -339,6 +339,8 @@ class ContractFakeServer(
     }
 
     companion object {
+        const val DEFAULT_ME_ACCOUNT_ID: String = "019320a0-0000-7000-8000-000000000001"
+
         fun jsonResponse(
             statusCode: Int,
             body: String,

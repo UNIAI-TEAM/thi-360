@@ -18,7 +18,7 @@ import {
   Textarea,
 } from "@thi360/ui";
 import { ArrowRight, Info, Lock, Save, TriangleAlert } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -31,6 +31,7 @@ import { usePermissions } from "@/features/session/session-provider";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { useListBackHref } from "@/lib/list-return";
 import { getExam, updateExamAiEssayDraft, updateExamInfo } from "../api";
+import { countCombinationsByPart, deriveChoicePartsFromParts, formatExamChoiceLines } from "../api-mapping";
 import { buildUpdateInfoRequest, examScope, examToFormValues, reloadPartRows, removedPartLabels } from "../create-exam-edit";
 import {
   overviewDiff,
@@ -1555,17 +1556,30 @@ function ExamFactsCard({
   tGeneral: ReturnType<typeof useTranslations<"exams.general">>;
   tExams: ReturnType<typeof useTranslations<"exams">>;
 }) {
+  const locale = useLocale();
+  const lookup = useReferenceLookup(useContentReference().data);
+  const structureQuery = useExamStructure(exam.id, false);
+  const choiceParts = useMemo(() => {
+    const combinations = structureQuery.data?.combinations;
+    if (!combinations) return exam.choiceParts;
+    return deriveChoicePartsFromParts(exam.parts, exam.combinationCount, countCombinationsByPart(combinations));
+  }, [exam.choiceParts, exam.combinationCount, exam.parts, structureQuery.data?.combinations]);
   const shared = exam.timing === "SHARED";
-  const branchCount = exam.parts.flatMap((part) => part.options).filter((option) => option.kind === "BRANCH").length;
-  const pathsText = (() => {
-    if (exam.scope === "PART") return exam.partCodes.length > 0 ? exam.partCodes.map(partName).join(", ") : "—";
-    const segments = [
-      ...(exam.englishOption ? [tGeneral("facts.pathsEnglishOnly")] : []),
-      ...(exam.combinationCount > 0 ? [tGeneral("facts.pathsCombinationsOnly", { count: exam.combinationCount })] : []),
-      ...(branchCount > 0 ? [tGeneral("facts.pathsBranches", { count: branchCount })] : []),
-    ];
-    return segments.length > 0 ? segments.join(" + ") : tGeneral("facts.pathsFixed");
-  })();
+  const pathLines = formatExamChoiceLines(
+    { scope: exam.scope, partCodes: exam.partCodes, subjectCode: exam.subjectCode, choiceParts },
+    {
+      locale,
+      subjectName: lookup.subject,
+      partName,
+      knownOptionName: (code) => (tExams.has(`list.choice.known.${code}`) ? tExams(`list.choice.known.${code}`) : null),
+      elective: (options) => tExams("list.choice.elective", { options }),
+      partElective: (order, options) => tExams("list.choice.partElective", { order, options }),
+      combinations: (count) => tExams("list.choice.combinations", { count }),
+      namedCombinations: (name, combinations) => tExams("list.choice.namedCombinations", { name, combinations }),
+      branches: (count) => tExams("list.choice.branches", { count }),
+      subjectChoiceFallback: (count) => tExams("list.choice.subjectChoiceFallback", { count }),
+    },
+  );
 
   return (
     <Card padding="md" className="flex flex-col gap-3">
@@ -1623,7 +1637,20 @@ function ExamFactsCard({
         </Fact>
         <Fact label={tGeneral("facts.attempts")}>{tGeneral("facts.attemptsValue", { count: exam.attemptCount })}</Fact>
         {exam.hasEssay && <Fact label={tGeneral("facts.essay")} wide>{tGeneral("facts.essayValue")}</Fact>}
-        <Fact label={tGeneral("facts.paths")} wide>{pathsText}</Fact>
+        <Fact label={tGeneral("facts.paths")} wide>
+          {pathLines.length > 0 ? (
+            <span className="flex flex-col gap-0.5 wrap-break-word">
+              {pathLines.map((line, index) => (
+                <span key={index}>{line}</span>
+              ))}
+            </span>
+          ) : (
+            <span className="text-text-muted">
+              <span aria-hidden>—</span>
+              <span className="sr-only">{tExams("list.choice.none")}</span>
+            </span>
+          )}
+        </Fact>
         <Fact label={tGeneral("facts.updated")} wide>
           <span>
             <FormattedDate value={exam.updatedAt} /> · {exam.updatedBy.name}

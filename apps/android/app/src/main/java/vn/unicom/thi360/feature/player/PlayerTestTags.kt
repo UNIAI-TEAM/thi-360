@@ -8,6 +8,9 @@ object PlayerTestTags {
     const val ERROR_RETRY = "player_error_retry"
     const val ERROR_MY_EXAMS = "player_error_my_exams"
 
+    const val UNSUPPORTED_STATE_SCREEN = "player_unsupported_state_screen"
+    const val UNSUPPORTED_STATE_RELOAD = "player_unsupported_state_reload"
+
     const val CLOSED_SCREEN = "player_closed_screen"
     const val CLOSED_BACK_LINK = "player_closed_back_link"
     const val CLOSED_HEADING = "player_closed_heading"
