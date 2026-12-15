@@ -9,7 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
 import java.sql.Date;
+import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -18,6 +21,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +31,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
@@ -48,6 +56,7 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
     private static final UUID PLATFORM_ADMIN_ID =
             UUID.fromString("00000000-0000-7000-8000-0000000000ff");
 
+    @Autowired private DataSource dataSource;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
     @Autowired private BusinessDeadlines deadlines;
@@ -445,6 +454,81 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
                         year,
                         Date.valueOf(LocalDate.of(year + 1, 7, 11))))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void red_findYearAndDeadlinesReadConsistentSnapshotWhenUpdatedConcurrently() throws Exception {
+        int year = 2031;
+        createdYears.add(year);
+
+        mockMvc.perform(put(BASE + "/" + year)
+                        .with(asUser("SUPPORT.MANAGE"))
+                        .header("Origin", adminOrigin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "source", "TB-SYNTH-2031/V1",
+                                "holidays", List.of("2031-06-10"),
+                                "version", 0))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+
+        AtomicInteger queryCount = new AtomicInteger();
+        AtomicBoolean committedV2 = new AtomicBoolean();
+        DataSource interleavingDataSource = new DelegatingDataSource(dataSource) {
+            @Override
+            public Connection getConnection() throws java.sql.SQLException {
+                Connection raw = super.getConnection();
+                return (Connection) Proxy.newProxyInstance(
+                        Connection.class.getClassLoader(),
+                        new Class<?>[] {Connection.class},
+                        (proxy, method, args) -> {
+                            Object result = method.invoke(raw, args);
+                            if (result instanceof PreparedStatement ps) {
+                                return Proxy.newProxyInstance(
+                                        PreparedStatement.class.getClassLoader(),
+                                        new Class<?>[] {PreparedStatement.class},
+                                        (psProxy, psMethod, psArgs) -> {
+                                            Object psResult = psMethod.invoke(ps, psArgs);
+                                            if ("executeQuery".equals(psMethod.getName())) {
+                                                queryCount.incrementAndGet();
+                                                if (committedV2.compareAndSet(false, true)) {
+                                                    tx.executeWithoutResult(status -> {
+                                                        jdbc.update(
+                                                                "UPDATE support.business_calendar_year SET source = ?, version = 2 WHERE year = ?",
+                                                                "TB-SYNTH-2031/V2",
+                                                                year);
+                                                        jdbc.update(
+                                                                "DELETE FROM support.business_calendar_holiday WHERE calendar_year = ?",
+                                                                year);
+                                                        jdbc.update(
+                                                                "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, ?, ?)",
+                                                                Ids.newId(),
+                                                                year,
+                                                                LocalDate.of(year, 6, 11));
+                                                        jdbc.update(
+                                                                "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, ?, ?)",
+                                                                Ids.newId(),
+                                                                year,
+                                                                LocalDate.of(year, 6, 12));
+                                                    });
+                                                }
+                                            }
+                                            return psResult;
+                                        });
+                            }
+                            return result;
+                        });
+            }
+        };
+
+        var interleavingRepo = new JdbcBusinessCalendarRepository(JdbcClient.create(interleavingDataSource));
+        var origin = new Milestone(UUID.randomUUID(), Instant.parse("2031-06-09T03:00:00Z"));
+        var calculated = (Known) new ConfiguredBusinessDeadlines(interleavingRepo)
+                .calculate(Rule.VALID_EMAIL_3D_V1, origin);
+
+        assertThat(calculated.calendars()).containsEntry(year, new CalendarRef("v1", "TB-SYNTH-2031/V1"));
+        assertThat(calculated.dueAt()).isEqualTo(Instant.parse("2031-06-13T10:30:00Z"));
+        assertThat(queryCount.get()).isEqualTo(1);
     }
 
     private UUID insertStubTicket() {
