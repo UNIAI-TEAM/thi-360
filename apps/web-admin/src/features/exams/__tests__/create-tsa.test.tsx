@@ -190,7 +190,7 @@ describe("TSA bước 1 và danh mục tên kỳ (AC-1, AC-9)", () => {
     expect(backend.app(EXAM_ID).parts).toHaveLength(3);
   });
 
-  it("AC-9 (VI): tên kỳ TSA đọc từ danh mục ở bước 1 và danh sách bài thi, không có nhãn tĩnh TSA", async () => {
+  it("AC-9 (VI): ô chọn kỳ ở bước 1 hiện tên trong danh mục; tóm tắt, danh sách và bộ lọc hiện tên ngắn TSA như các kỳ khác (UNI-3385)", async () => {
     const customName = "Đánh giá tư duy Bách khoa 2027";
     referenceMock.tsaName = customName;
 
@@ -200,8 +200,8 @@ describe("TSA bước 1 và danh mục tên kỳ (AC-1, AC-9)", () => {
     await user.click(await screen.findByRole("option", { name: customName }));
 
     const summary = screen.getByRole("region", { name: "Tóm tắt" });
-    expect(within(summary).getByText(customName)).toBeInTheDocument();
-    expect(within(summary).queryByText("TSA")).toBeNull();
+    expect(within(summary).getByText("TSA")).toBeInTheDocument();
+    expect(within(summary).queryByText(customName)).toBeNull();
     expect(within(kindCombo).getByText(customName)).toBeInTheDocument();
     view.unmount();
 
@@ -211,16 +211,16 @@ describe("TSA bước 1 và danh mục tên kỳ (AC-1, AC-9)", () => {
     const table = await screen.findByRole("table", { name: "Danh sách bài thi" });
     await within(table).findByRole("link", { name: "Bài thi TSA_FULL" });
     const kindCells = table.querySelectorAll('[data-col="kind"]');
-    expect([...kindCells].some((el) => el.textContent === customName)).toBe(true);
-    expect([...kindCells].some((el) => el.textContent === "TSA")).toBe(false);
+    expect([...kindCells].some((el) => el.textContent === "TSA")).toBe(true);
+    expect([...kindCells].some((el) => el.textContent === customName)).toBe(false);
 
     const filterKind = screen.getByRole("combobox", { name: "Kỳ thi" });
     await user.click(filterKind);
-    expect(await screen.findByRole("option", { name: customName })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "TSA" })).toBeNull();
+    expect(await screen.findByRole("option", { name: "TSA" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: customName })).toBeNull();
   });
 
-  it("AC-9 (EN): tên kỳ và phần bị bỏ hiển thị đúng theo danh mục tiếng Anh, không lẫn tiếng Việt", async () => {
+  it("AC-9 (EN): ô chọn kỳ và phần bị bỏ theo danh mục tiếng Anh, tóm tắt hiện tên ngắn TSA, không lẫn tiếng Việt", async () => {
     const customEnName = "HUST Thinking Skills 2027";
     referenceMock.tsaName = customEnName;
 
@@ -229,8 +229,8 @@ describe("TSA bước 1 và danh mục tên kỳ (AC-1, AC-9)", () => {
     await user.click(await screen.findByRole("option", { name: customEnName }));
 
     const summary = screen.getByRole("region", { name: "Summary" });
-    expect(within(summary).getByText(customEnName)).toBeInTheDocument();
-    expect(within(summary).queryByText("TSA")).toBeNull();
+    expect(within(summary).getByText("TSA")).toBeInTheDocument();
+    expect(within(summary).queryByText(customEnName)).toBeNull();
     expect(within(summary).queryByText(/Tư duy|Đánh giá|Toàn bài/)).toBeNull();
     view.unmount();
 

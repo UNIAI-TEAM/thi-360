@@ -7539,7 +7539,8 @@
       "SP2E": "SP2E",
       "THPTQG": "THPTQG",
       "HSCA": "H-SCA",
-      "VSAT": "V-SAT"
+      "VSAT": "V-SAT",
+      "TSA": "TSA"
     },
     "scope": {
       "FULL": "Toàn bài",
